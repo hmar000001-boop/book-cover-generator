@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 
 import os
-import random
+import math
+from dataclasses import dataclass
+from typing import Tuple
+
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfgen import canvas as rl_canvas
 
-# ── CONFIGURATION ──────────────────────────────────────────────────────────────
-
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
-FONT_DIR = os.environ.get("FONT_DIR", os.path.join(PROJECT_DIR, "fonts"))
-OUTPUT_DIR = os.path.join(PROJECT_DIR, "output")
-
-# ── KDP TEMPLATE DIMENSIONS ───────────────────────────────────────────────────
-# Supplied template:
-#   Full cover spread : 18.698" x 11.250"
-#   Spine            : 1.448"
-#   Back / Front     : 8.5" x 11"
-#   Outer bleed      : 0.125" on every outside edge
-
+# =============================================================================
+# KDP TEMPLATE — exact measurements supplied by the user
+# =============================================================================
 DPI = 600
 FULL_W_IN = 18.698
 FULL_H_IN = 11.250
@@ -26,81 +19,51 @@ TRIM_W_IN = 8.5
 TRIM_H_IN = 11.0
 BLEED_IN = 0.125
 
-# Pixel dimensions at 600 DPI. PIL requires integer dimensions.
-W = round(FULL_W_IN * DPI)       # 11219 px
-H = round(FULL_H_IN * DPI)       # 6750 px
-BLEED = round(BLEED_IN * DPI)    # 75 px
-
-# Back trim ends after the outer bleed + 8.5" trim width.
+W = round(FULL_W_IN * DPI)   # 11219 px
+H = round(FULL_H_IN * DPI)   # 6750 px
+BLEED = round(BLEED_IN * DPI) # 75 px
 SPINE_X0 = round((BLEED_IN + TRIM_W_IN) * DPI)  # 5175 px
 SPINE_X1 = SPINE_X0 + round(SPINE_IN * DPI)     # 6044 px
 FRONT_X0 = SPINE_X1
 FRONT_X1 = W - BLEED
 
-# ── BOOK CONTENT ───────────────────────────────────────────────────────────────
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+FONT_DIR = os.environ.get("FONT_DIR", os.path.join(PROJECT_DIR, "fonts"))
+OUTPUT_DIR = os.path.join(PROJECT_DIR, "output")
 
-SERIES_NAME = "From LLMs to Agent Ecosystems"
-
-TITLE_LINE1 = "Reliable"
-TITLE_LINE2 = "AI Agents"
-TITLE_LINE3 = "Architecture and Implementation"
-
-SUBTITLE_LINE1 = "Memory, Planning, and Recovery for Production Systems"
-SUBTITLE_LINE2 = "Using Java, LangChain4j, and LangGraph4j"
-
+# =============================================================================
+# BOOK CONTENT
+# =============================================================================
+SERIES_NAME = "PRODUCTION AI ENGINEERING"
+TITLE = "Reliable AI Agents: Architecture and Implementation"
+TITLE_LINES = ["Reliable", "AI Agents", "Architecture and Implementation"]
+SUBTITLE_LINES = [
+    "Memory, Planning, and Recovery",
+    "for Production Systems",
+    "Using Java, LangChain4j, and LangGraph4j",
+]
 SPINE_TITLE = "Reliable AI Agents"
 AUTHOR = "HAYTHEM ABER"
 
-# The original visual structure is retained; only the requested cover content
-# is adapted for this book.
 ABOUT_BOOK = [
-    "A production engineering guide to reliable AI agents: how memory, planning, "
-    "execution, observation, evaluation, and recovery work together as an engineered system.",
-
-    "The book focuses on implementation rather than demos. It connects agent architecture "
-    "to production software engineering concerns such as state, failure handling, recovery, "
-    "tool execution, and dependable runtime behavior.",
-
-    "Written for working software engineers. No ML research background required. "
-    "The focus is practical architecture and implementation with Java, LangChain4j, and LangGraph4j.",
+    "A practical engineering guide to reliable AI agents: memory, planning, execution, observation, evaluation, and recovery as parts of one production system.",
+    "The focus is implementation rather than demos. The book applies production software engineering discipline to state, failures, tool execution, recovery, and dependable runtime behavior.",
+    "Written for working software engineers. No ML research background required. Built around Java, LangChain4j, and LangGraph4j.",
 ]
-
 ABOUT_AUTHOR = (
-    "Haythem Aber is a Tunisian software engineer based in Canada "
-    "with over a decade of experience architecting production-grade systems. "
-    "Having engaged with agentic AI since its earliest stages, he has explored "
-    "the technology from the ground floor, moving beyond theory into "
-    "hands-on implementation."
+    "Haythem Aber is a Tunisian software engineer based in Canada with over a decade of experience architecting production-grade systems. "
+    "He has explored agentic AI from the ground floor, moving beyond theory into hands-on implementation."
 )
-
 ABOUT_AUTHOR_2 = (
-    "Haythem’s perspective is defined by a core engineering conviction: "
-    "the architectural rigors required to maintain a distributed system in "
-    "production are the same ones that determine the success of an agent "
-    "ecosystem. By applying this engineering-first lens, he bridges the gap "
-    "between emerging AI capabilities and the stability required for "
-    "enterprise-scale software."
+    "His engineering perspective is simple: the architectural rigor required to maintain distributed systems in production also determines whether an agent ecosystem can be dependable."
+)
+SERIES_TEXT = (
+    "Production AI Engineering — practical books for designing, implementing, and operating reliable AI systems."
 )
 
-ALSO_TEXT = (
-    "From LLMs to Agent Ecosystems — production-oriented architecture and implementation "
-    "guides for modern agent systems."
-)
-
-# ── COLOR PALETTE — UNCHANGED STYLE ───────────────────────────────────────────
-
-NAVY      = (10,  24, 48)
-CIRCUIT_C = (0,   80, 160)
-CYAN_BOLD = (0, 210, 230)
-WHITE     = (245, 248, 252)
-GOLD_PILL = (200, 160,  50)
-GOLD_RULE = (180, 140,  40)
-SUB_WHITE = (200, 220, 240)
-BACK_CYAN = (0, 153, 235)
-BACK_GOLD = (200, 160,  60)
-
-# ── FONT LOADER ────────────────────────────────────────────────────────────────
-
+# =============================================================================
+# FONTS
+# =============================================================================
 STYLE_FILES = {
     "Regular": "Poppins-Regular.ttf",
     "Italic": "Poppins-Italic.ttf",
@@ -109,321 +72,483 @@ STYLE_FILES = {
 }
 
 
-def _candidate_font_paths(style: str):
+def fnt(style: str, size: int):
     filename = STYLE_FILES[style]
     candidates = [
         os.path.join(FONT_DIR, filename),
         f"/usr/share/fonts/truetype/poppins/{filename}",
         f"/usr/share/fonts/opentype/poppins/{filename}",
     ]
-    return candidates
-
-
-def fnt(style, size):
-    for path in _candidate_font_paths(style):
+    for path in candidates:
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
-
-    searched = "\n".join(f"  - {p}" for p in _candidate_font_paths(style))
     raise FileNotFoundError(
-        f"Poppins {style} font not found. Searched:\n{searched}\n"
-        "Install Poppins or place the font files in the fonts/ directory."
+        f"Missing Poppins {style}. Expected {filename} in {FONT_DIR}."
     )
 
 
-# ── TEXT WRAP ──────────────────────────────────────────────────────────────────
-
-def wrap_text(draw, text, font, max_width):
-    words = text.split()
-    lines, line = [], []
-    for word in words:
-        test = " ".join(line + [word])
-        bb = draw.textbbox((0, 0), test, font=font)
-        if bb[2] - bb[0] > max_width and line:
-            lines.append(" ".join(line))
-            line = [word]
-        else:
-            line.append(word)
-    if line:
-        lines.append(" ".join(line))
-    return lines
+def text_box(draw, text, font):
+    return draw.textbbox((0, 0), text, font=font)
 
 
-# ── ROTATED SPINE TEXT ─────────────────────────────────────────────────────────
+def text_size(draw, text, font):
+    bb = text_box(draw, text, font)
+    return bb[2] - bb[0], bb[3] - bb[1]
 
-def draw_rotated_text(img, text, font, color, cx, cy):
-    tmp = Image.new("RGBA", (4500, 300), (0, 0, 0, 0))
+
+def center_text(draw, text, font, y, color, cx):
+    w, _ = text_size(draw, text, font)
+    draw.text((cx - w // 2, y), text, font=font, fill=color)
+
+
+def fit_font(draw, text, style, max_width, start, stop=80, step=4):
+    for size in range(start, stop - 1, -step):
+        font = fnt(style, size)
+        if text_size(draw, text, font)[0] <= max_width:
+            return font, size
+    return fnt(style, stop), stop
+
+
+def rotated_text(img, text, font, color, cx, cy):
+    tmp = Image.new("RGBA", (4200, 420), (0, 0, 0, 0))
     td = ImageDraw.Draw(tmp)
-    bb = td.textbbox((0, 0), text, font=font)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    td.text(((4500 - tw) // 2, (300 - th) // 2), text, font=font, fill=color)
+    w, h = text_size(td, text, font)
+    td.text(((4200 - w) // 2, (420 - h) // 2), text, font=font, fill=color)
     rot = tmp.rotate(-90, expand=True)
     img.paste(rot, (cx - rot.width // 2, cy - rot.height // 2), rot)
 
 
-# ── CIRCUIT BOARD PATTERN ──────────────────────────────────────────────────────
-
-def draw_circuit(draw, x0, x1, height, seed):
-    random.seed(seed)
-    cc = CIRCUIT_C
-    lw = 4
-    zw = x1 - x0
-
-    for _ in range(10):
-        tx = x0 + random.randint(20, max(20, zw - 20))
-        y = random.randint(-100, 300)
-        while y < height + 100:
-            seg = random.randint(80, 500)
-            draw.line([(tx, y), (tx, min(y + seg, height + 100))], fill=cc, width=lw)
-            y += seg + random.randint(10, 80)
-            if random.random() > 0.35:
-                d = 1 if tx < (x0 + x1) // 2 else -1
-                blen = random.randint(50, min(280, max(50, zw // 2))) * d
-                by = y - random.randint(5, 40)
-                ex = tx + blen
-                draw.line([(tx, by), (ex, by)], fill=cc, width=lw)
-                draw.ellipse([ex - 7, by - 7, ex + 7, by + 7], fill=cc)
-                if random.random() > 0.5:
-                    vl = random.randint(40, 200) * random.choice([-1, 1])
-                    draw.line([(ex, by), (ex, by + vl)], fill=cc, width=lw)
-
-    for _ in range(22):
-        bx = x0 + random.randint(10, max(10, zw - 90))
-        by = random.randint(50, max(50, height - 80))
-        bw = random.randint(35, 90)
-        bh = random.randint(18, 40)
-        draw.rectangle([bx, by, bx + bw, by + bh], outline=cc, width=3)
-        for px in [bx - 15, bx + bw + 15]:
-            draw.line(
-                [(bx if px < bx else bx + bw, by + bh // 2), (px, by + bh // 2)],
-                fill=cc,
-                width=3,
-            )
-
-    for _ in range(35):
-        nx = x0 + random.randint(0, zw)
-        ny = random.randint(0, height)
-        r = random.choice([5, 7, 9])
-        draw.ellipse([nx - r, ny - r, nx + r, ny + r], outline=cc, width=3)
+def wrap_text(draw, text, font, max_width):
+    words = text.split()
+    lines, current = [], []
+    for word in words:
+        trial = " ".join(current + [word])
+        if current and text_size(draw, trial, font)[0] > max_width:
+            lines.append(" ".join(current))
+            current = [word]
+        else:
+            current.append(word)
+    if current:
+        lines.append(" ".join(current))
+    return lines
 
 
-# ── FIT FONT TO WIDTH ─────────────────────────────────────────────────────────
-
-def fit_font_to_width(draw, text, style, target_w, start_size=600):
-    for sz in range(start_size, 100, -4):
-        font = fnt(style, sz)
-        bb = draw.textbbox((0, 0), text, font=font)
-        if bb[2] - bb[0] <= target_w:
-            return font, sz
-    return fnt(style, 100), 100
+def rounded_box(draw, xy, radius, fill=None, outline=None, width=1):
+    draw.rounded_rectangle(xy, radius=radius, fill=fill, outline=outline, width=width)
 
 
-# ── CENTERED TEXT ──────────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class Theme:
+    name: str
+    background: Tuple[int, int, int]
+    panel: Tuple[int, int, int]
+    main: Tuple[int, int, int]
+    muted: Tuple[int, int, int]
+    accent: Tuple[int, int, int]
+    accent2: Tuple[int, int, int]
+    grid: Tuple[int, int, int]
+    good: Tuple[int, int, int]
+    warning: Tuple[int, int, int]
+    body_back: Tuple[int, int, int]
+    back_rule: Tuple[int, int, int]
+    back_label: Tuple[int, int, int]
 
-def center_text(draw, text, font, y, color, cx):
-    bb = draw.textbbox((0, 0), text, font=font)
-    draw.text((cx - (bb[2] - bb[0]) // 2, y), text, font=font, fill=color)
+
+THEMES = [
+    Theme(
+        "midnight_runtime",
+        (8, 13, 18), (15, 23, 29), (244, 247, 248), (137, 149, 160),
+        (55, 231, 195), (255, 121, 73), (31, 43, 51), (55, 231, 195), (255, 121, 73),
+        (8, 13, 18), (38, 54, 63), (55, 231, 195),
+    ),
+    Theme(
+        "blueprint",
+        (7, 27, 45), (11, 41, 63), (241, 247, 249), (139, 173, 194),
+        (64, 211, 239), (248, 191, 73), (28, 73, 98), (64, 211, 239), (248, 191, 73),
+        (7, 27, 45), (35, 80, 106), (64, 211, 239),
+    ),
+    Theme(
+        "control_room",
+        (15, 16, 18), (25, 28, 32), (245, 245, 241), (151, 158, 164),
+        (139, 227, 139), (255, 145, 69), (49, 53, 57), (139, 227, 139), (255, 145, 69),
+        (15, 16, 18), (59, 65, 71), (139, 227, 139),
+    ),
+]
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# COVER BUILDER
-# ══════════════════════════════════════════════════════════════════════════════
+def draw_runtime_graph(draw, theme: Theme, x0, x1, y0, y1, compact=False):
+    """Proposal 1 hero: runtime / failure / recovery graph."""
+    cx = (x0 + x1) // 2
+    width = x1 - x0
+    node_w = int(width * 0.24)
+    node_h = 165 if not compact else 130
+    gap = int(width * 0.055)
+    nodes = {
+        "MEMORY": (cx - node_w // 2, y0),
+        "PLAN": (x0 + 80, y0 + 360),
+        "ACT": (x1 - 80 - node_w, y0 + 360),
+        "OBSERVE": (x0 + 80, y0 + 760),
+        "RECOVER": (x1 - 80 - node_w, y0 + 760),
+    }
+    mono = fnt("Bold", 44 if not compact else 36)
+    tiny = fnt("Regular", 31 if not compact else 25)
+    for label, (x, y) in nodes.items():
+        rounded_box(draw, [x, y, x + node_w, y + node_h], 18, fill=theme.panel, outline=theme.grid, width=4)
+        label_w, label_h = text_size(draw, label, mono)
+        draw.text((x + (node_w - label_w) // 2, y + 47), label, font=mono, fill=theme.main)
+        if label == "MEMORY":
+            draw.text((x + 28, y + node_h - 52), "state · history · context", font=tiny, fill=theme.muted)
+        elif label == "PLAN":
+            draw.text((x + 28, y + node_h - 52), "propose · evaluate", font=tiny, fill=theme.muted)
+        elif label == "ACT":
+            draw.text((x + 28, y + node_h - 52), "tools · execution", font=tiny, fill=theme.muted)
+        elif label == "OBSERVE":
+            draw.text((x + 28, y + node_h - 52), "signals · outcomes", font=tiny, fill=theme.muted)
+        else:
+            draw.text((x + 28, y + node_h - 52), "retry · repair · re-plan", font=tiny, fill=theme.warning)
 
-def build_cover():
-    print("Building Reliable AI Agents cover")
-    print(f"Canvas: {W} x {H} px at {DPI} DPI")
-    print(f"Template: {FULL_W_IN}\" x {FULL_H_IN}\"")
-    print(f"Spine: {SPINE_IN}\"  ({SPINE_X0}..{SPINE_X1}px)")
+    def arrow(a, b, color, width=8):
+        draw.line([a, b], fill=color, width=width)
+        # simple arrowhead
+        ang = math.atan2(b[1] - a[1], b[0] - a[0])
+        length = 28
+        p1 = (b[0] - length * math.cos(ang - 0.45), b[1] - length * math.sin(ang - 0.45))
+        p2 = (b[0] - length * math.cos(ang + 0.45), b[1] - length * math.sin(ang + 0.45))
+        draw.polygon([b, p1, p2], fill=color)
 
-    FC_CX = (FRONT_X0 + FRONT_X1) // 2
-    spine_cx = (SPINE_X0 + SPINE_X1) // 2
+    mem_x, mem_y = nodes["MEMORY"]
+    plan_x, plan_y = nodes["PLAN"]
+    act_x, act_y = nodes["ACT"]
+    obs_x, obs_y = nodes["OBSERVE"]
+    rec_x, rec_y = nodes["RECOVER"]
+    arrow((mem_x + node_w // 2, mem_y + node_h), (plan_x + node_w // 2, plan_y), theme.accent)
+    arrow((plan_x + node_w, plan_y + node_h // 2), (act_x, act_y + node_h // 2), theme.accent)
+    arrow((act_x + node_w // 2, act_y + node_h), (obs_x + node_w // 2, obs_y), theme.warning)
+    arrow((obs_x + node_w, obs_y + node_h // 2), (rec_x, rec_y + node_h // 2), theme.warning)
+    arrow((rec_x, rec_y + node_h // 2), (plan_x + 10, plan_y + node_h + 80), theme.accent, width=6)
 
-    img = Image.new("RGB", (W, H), NAVY)
-    draw = ImageDraw.Draw(img)
+    fail_x = act_x + node_w // 2
+    fail_y = act_y + node_h + 95
+    draw.ellipse([fail_x - 16, fail_y - 16, fail_x + 16, fail_y + 16], fill=theme.warning)
+    draw.text((fail_x + 35, fail_y - 30), "FAILURE DETECTED", font=tiny, fill=theme.warning)
 
-    # ── CIRCUIT PATTERNS — unchanged ─────────────────────────────────────────
-    draw_circuit(draw, FRONT_X0, FRONT_X0 + 750, H, seed=1)
-    draw_circuit(draw, FRONT_X1 - 750, FRONT_X1, H, seed=2)
-    draw_circuit(draw, BLEED, BLEED + 600, H, seed=3)
-    draw_circuit(draw, SPINE_X0 - 600, SPINE_X0, H, seed=4)
 
-    # ── SPINE DIVIDER LINES ───────────────────────────────────────────────────
-    draw.rectangle([SPINE_X0, 0, SPINE_X0 + 4, H], fill=(30, 60, 110))
-    draw.rectangle([SPINE_X1 - 4, 0, SPINE_X1, H], fill=(30, 60, 110))
+def draw_blueprint(draw, theme: Theme, x0, x1, y0, y1):
+    """Proposal 2 hero: technical blueprint / architecture sheet."""
+    # grid
+    step = 110
+    for x in range(x0, x1 + 1, step):
+        draw.line([(x, y0), (x, y1)], fill=theme.grid, width=2)
+    for y in range(y0, y1 + 1, step):
+        draw.line([(x0, y), (x1, y)], fill=theme.grid, width=2)
 
-    # ── SPINE ─────────────────────────────────────────────────────────────────
-    draw_rotated_text(img, SERIES_NAME, fnt("Bold", 90), GOLD_PILL, spine_cx, int(H * 0.10))
-    draw_rotated_text(img, SPINE_TITLE, fnt("Bold", 150), WHITE, spine_cx, int(H * 0.48))
-    draw_rotated_text(img, AUTHOR, fnt("Bold", 110), CYAN_BOLD, spine_cx, int(H * 0.88))
+    fw = x1 - x0
+    cx = (x0 + x1) // 2
+    box_w = int(fw * 0.24)
+    box_h = 170
+    center_y = y0 + 500
+    labels = [
+        ("MEMORY", cx - box_w // 2, center_y - 300),
+        ("PLANNER", x0 + 110, center_y),
+        ("RUNTIME", cx - box_w // 2, center_y),
+        ("TOOLS", x1 - 110 - box_w, center_y),
+        ("RECOVERY", cx - box_w // 2, center_y + 300),
+    ]
+    lab = fnt("Bold", 40)
+    small = fnt("Regular", 27)
+    for name, x, y in labels:
+        draw.rectangle([x, y, x + box_w, y + box_h], outline=theme.accent, width=4)
+        draw.text((x + 30, y + 42), name, font=lab, fill=theme.main)
+        descriptor = {
+            "MEMORY": "state / context",
+            "PLANNER": "propose / evaluate",
+            "RUNTIME": "execute / observe",
+            "TOOLS": "validated actions",
+            "RECOVERY": "repair / re-plan",
+        }[name]
+        draw.text((x + 30, y + 106), descriptor, font=small, fill=theme.muted)
 
-    # ── FRONT COVER — existing layout/style retained ──────────────────────────
+    # architectural connectors
+    pts = {
+        "MEMORY": (cx, center_y - 130),
+        "PLANNER": (x0 + 110 + box_w, center_y + box_h // 2),
+        "RUNTIME": (cx, center_y + box_h // 2),
+        "TOOLS": (x1 - 110 - box_w, center_y + box_h // 2),
+        "RECOVERY": (cx, center_y + 300),
+    }
+    for a, b in [(pts["MEMORY"], pts["RUNTIME"]), (pts["PLANNER"], pts["RUNTIME"]), (pts["RUNTIME"], pts["TOOLS"]), (pts["RUNTIME"], pts["RECOVERY"]), (pts["RECOVERY"], pts["PLANNER"])]:
+        draw.line([a, b], fill=theme.accent, width=5)
 
-    pill_f = fnt("Bold", 70)
-    pt = SERIES_NAME.upper()
-    pbb = draw.textbbox((0, 0), pt, font=pill_f)
-    ptw, pth = pbb[2] - pbb[0], pbb[3] - pbb[1]
-    ppx, ppy = 90, 34
-    pw = ptw + ppx * 2
-    ph = pth + ppy * 2 + 10
-    px = FC_CX - pw // 2
-    py = 150
-    draw.rounded_rectangle([px, py, px + pw, py + ph], radius=20, fill=GOLD_PILL)
-    tx_ = px + (pw - ptw) // 2 - pbb[0]
-    ty_ = py + (ph - pth) // 2 - pbb[1]
-    draw.text((tx_, ty_), pt, font=pill_f, fill=(15, 35, 65))
+    note = fnt("Regular", 27)
+    notes = [
+        (x0 + 30, y1 - 110, "STATE / FAILURE / RECOVERY"),
+        (x1 - 480, y1 - 110, "JAVA · LANGCHAIN4J · LANGGRAPH4J"),
+    ]
+    for x, y, txt in notes:
+        draw.text((x, y), txt, font=note, fill=theme.muted)
 
-    f_series = fnt("Italic", 95)
-    series_txt = "Production AI Engineering"
-    series_y = py + ph + 55
-    sbb = draw.textbbox((0, 0), series_txt, font=f_series)
-    series_h = sbb[3] - sbb[1]
-    center_text(draw, series_txt, f_series, series_y, SUB_WHITE, FC_CX)
 
-    # 3-line title block — same size / gap behavior as the source script.
-    target_w = int((FRONT_X1 - FRONT_X0) * 0.90)
-    _, sz_l1 = fit_font_to_width(draw, TITLE_LINE1, "Bold", target_w, 600)
-    _, sz_l2 = fit_font_to_width(draw, TITLE_LINE2, "Bold", target_w, 600)
-    _, sz_l3 = fit_font_to_width(draw, TITLE_LINE3, "Bold", target_w, 600)
-    sz_title = min(sz_l1, sz_l2, sz_l3)
-    f_title = fnt("Bold", sz_title)
+def draw_control_room(draw, theme: Theme, x0, x1, y0, y1):
+    """Proposal 3 hero: production control room / runtime dashboard."""
+    panel_font = fnt("Bold", 36)
+    value_font = fnt("Bold", 70)
+    small = fnt("Regular", 26)
+    label = fnt("SemiBold", 30)
 
-    bb_l1 = draw.textbbox((0, 0), TITLE_LINE1, font=f_title)
-    h_l1 = bb_l1[3] - bb_l1[1]
-    bb_l2 = draw.textbbox((0, 0), TITLE_LINE2, font=f_title)
-    h_l2 = bb_l2[3] - bb_l2[1]
-    bb_l3 = draw.textbbox((0, 0), TITLE_LINE3, font=f_title)
-    h_l3 = bb_l3[3] - bb_l3[1]
+    outer = [x0, y0, x1, y1]
+    draw.rectangle(outer, fill=theme.panel, outline=theme.grid, width=5)
+    draw.text((x0 + 40, y0 + 28), "AGENT RUNTIME", font=panel_font, fill=theme.main)
+    status_x = x1 - 230
+    draw.ellipse([status_x, y0 + 30, status_x + 18, y0 + 48], fill=theme.good)
+    draw.text((status_x + 32, y0 + 19), "LIVE", font=small, fill=theme.good)
 
-    gap_title = int(sz_title * 0.36)
+    # left metrics column
+    row_y = y0 + 125
+    metrics = [
+        ("MEMORY", "READY", theme.good),
+        ("PLANNER", "READY", theme.good),
+        ("TOOLS", "GUARDED", theme.accent),
+        ("RECOVERY", "ACTIVE", theme.good),
+    ]
+    for name, status, color in metrics:
+        draw.text((x0 + 40, row_y), name, font=label, fill=theme.main)
+        draw.text((x0 + 360, row_y), status, font=small, fill=color)
+        row_y += 75
 
-    y_t1 = series_y + series_h + 728
-    y_t2 = y_t1 + h_l1 + gap_title
-    y_t3 = y_t2 + h_l2 + gap_title
-    title_bottom = y_t3 + h_l3
+    # right big values
+    bx = x0 + int((x1 - x0) * 0.57)
+    by = y0 + 140
+    cards = [("EXECUTIONS", "18,421"), ("FAILURES", "127"), ("RECOVERED", "121")]
+    for name, value in cards:
+        rounded_box(draw, [bx, by, x1 - 40, by + 150], 16, fill=theme.background, outline=theme.grid, width=3)
+        draw.text((bx + 25, by + 22), name, font=small, fill=theme.muted)
+        draw.text((bx + 25, by + 55), value, font=value_font, fill=theme.main if name != "FAILURES" else theme.warning)
+        by += 175
 
-    center_text(draw, TITLE_LINE1, f_title, y_t1, WHITE, FC_CX)
-    center_text(draw, TITLE_LINE2, f_title, y_t2, CYAN_BOLD, FC_CX)
-    center_text(draw, TITLE_LINE3, f_title, y_t3, WHITE, FC_CX)
+    # incident timeline
+    line_y = y1 - 150
+    draw.text((x0 + 40, line_y - 55), "EXECUTION / RECOVERY PATH", font=small, fill=theme.muted)
+    pts = [(x0 + 70, line_y), (x0 + 280, line_y), (x0 + 495, line_y), (x0 + 710, line_y), (x1 - 90, line_y)]
+    for a, b in zip(pts, pts[1:]):
+        draw.line([a, b], fill=theme.grid, width=7)
+    for i, p in enumerate(pts):
+        color = theme.warning if i == 2 else theme.good
+        draw.ellipse([p[0] - 15, p[1] - 15, p[0] + 15, p[1] + 15], fill=color)
+    draw.text((pts[2][0] - 85, line_y + 28), "FAIL", font=small, fill=theme.warning)
+    draw.text((pts[4][0] - 100, line_y + 28), "RECOVER", font=small, fill=theme.good)
 
-    # Subtitle — same 2-line arrangement.
-    f_sub = fnt("SemiBold", 76)
-    sy = title_bottom + 696
-    center_text(draw, SUBTITLE_LINE1, f_sub, sy, SUB_WHITE, FC_CX)
-    center_text(draw, SUBTITLE_LINE2, f_sub, sy + 132, SUB_WHITE, FC_CX)
 
-    subtitle_top = sy
-    rule_y = ((title_bottom + subtitle_top) // 2) - 8
-    draw.rectangle([FC_CX - 280, rule_y, FC_CX + 280, rule_y + 16], fill=GOLD_RULE)
-
-    # Contributor line retained from original visual system.
-    label_txt = "with contributions by "
-    name_txt = "Jihen Fatnassi"
-    f_clabel = fnt("Regular", 85)
-    f_cname = fnt("Bold", 85)
-    lb_box = draw.textbbox((0, 0), label_txt, font=f_clabel)
-    nm_box = draw.textbbox((0, 0), name_txt, font=f_cname)
-    lb_w = lb_box[2] - lb_box[0]
-    nm_w = nm_box[2] - nm_box[0]
-    total_cw = lb_w + nm_w
-    cx_cont = FC_CX - total_cw // 2
-    cy_cont = sy + 360
-    draw.text((cx_cont, cy_cont), label_txt, font=f_clabel, fill=SUB_WHITE)
-    draw.text((cx_cont + lb_w, cy_cont), name_txt, font=f_cname, fill=CYAN_BOLD)
-
-    # Author
-    sep_y = H - BLEED - 450
-    f_auth = fnt("Bold", 118)
-    bau = draw.textbbox((0, 0), AUTHOR, font=f_auth)
-    draw.text((FC_CX - (bau[2] - bau[0]) // 2, sep_y + 55), AUTHOR, font=f_auth, fill=CYAN_BOLD)
-
-    # ── BACK COVER — same zones / typography ──────────────────────────────────
-    CONTENT_W = int((SPINE_X0 - BLEED) * 0.60)
-    CONTENT_X0 = BLEED + ((SPINE_X0 - BLEED) - CONTENT_W) // 2
-    CONTENT_X1 = CONTENT_X0 + CONTENT_W
-
-    f_blabel = fnt("Bold", 90)
-    f_body = fnt("Regular", 66)
-    LH = 90
-    LBH = 72
-    RH = 5
-    GAL = 45
-    GAR = 40
-    GZ = 140
-
-    def draw_zone(y, label, lines):
-        draw.text((CONTENT_X0, y), label, font=f_blabel, fill=BACK_GOLD)
-        y += LBH + GAL
-        draw.rectangle([CONTENT_X0, y, CONTENT_X1, y + RH], fill=BACK_CYAN)
-        y += RH + GAR
-        for line in lines:
-            draw.text((CONTENT_X0, y), line, font=f_body, fill=WHITE)
-            y += LH
+def draw_title_block(draw, theme: Theme, cx, area_x0, area_x1, top_y, proposal):
+    # Three deliberately different title layouts, all larger and more visible than the previous version.
+    max_w = area_x1 - area_x0
+    if proposal == 1:
+        # Left-aligned, bold, highly visible.
+        title_font, _ = fit_font(draw, TITLE_LINES[0], "Bold", int(max_w * 0.88), 720)
+        title2_font, _ = fit_font(draw, TITLE_LINES[1], "Bold", int(max_w * 0.88), 720)
+        title3_font, _ = fit_font(draw, TITLE_LINES[2], "Bold", int(max_w * 0.88), 430)
+        x = area_x0
+        y = top_y
+        draw.text((x, y), TITLE_LINES[0], font=title_font, fill=theme.main)
+        y += text_size(draw, TITLE_LINES[0], title_font)[1] + 12
+        draw.text((x, y), TITLE_LINES[1], font=title2_font, fill=theme.accent)
+        y += text_size(draw, TITLE_LINES[1], title2_font)[1] + 22
+        draw.text((x, y), TITLE_LINES[2], font=title3_font, fill=theme.main)
+        y += text_size(draw, TITLE_LINES[2], title3_font)[1] + 52
+        sub_font, _ = fit_font(draw, SUBTITLE_LINES[0], "SemiBold", int(max_w * 0.92), 170, 70, 2)
+        sub2_font, _ = fit_font(draw, SUBTITLE_LINES[2], "SemiBold", int(max_w * 0.92), 150, 70, 2)
+        for line in SUBTITLE_LINES:
+            font = sub_font if line == SUBTITLE_LINES[0] else sub2_font
+            color = theme.muted
+            draw.text((x, y), line, font=font, fill=color)
+            y += text_size(draw, line, font)[1] + 16
         return y
 
-    def zone_separator(y):
-        y += GZ
-        draw.rectangle([CONTENT_X0, y, CONTENT_X1, y + 2], fill=(35, 65, 105))
-        return y + 2 + GZ
+    if proposal == 2:
+        # Centered stacked title, with a cyan architectural bracket.
+        title_font, _ = fit_font(draw, TITLE_LINES[0], "Bold", int(max_w * 0.92), 690)
+        title2_font, _ = fit_font(draw, TITLE_LINES[1], "Bold", int(max_w * 0.92), 690)
+        title3_font, _ = fit_font(draw, TITLE_LINES[2], "Bold", int(max_w * 0.92), 390)
+        y = top_y
+        center_text(draw, TITLE_LINES[0], title_font, y, theme.main, cx)
+        y += text_size(draw, TITLE_LINES[0], title_font)[1] + 2
+        center_text(draw, TITLE_LINES[1], title2_font, y, theme.accent, cx)
+        y += text_size(draw, TITLE_LINES[1], title2_font)[1] + 4
+        center_text(draw, TITLE_LINES[2], title3_font, y, theme.main, cx)
+        y += text_size(draw, TITLE_LINES[2], title3_font)[1] + 42
+        draw.line([(cx - 310, y), (cx + 310, y)], fill=theme.accent, width=8)
+        y += 35
+        for i, line in enumerate(SUBTITLE_LINES):
+            font, _ = fit_font(draw, line, "SemiBold", int(max_w * 0.90), 145 if i == 2 else 155, 65, 2)
+            center_text(draw, line, font, y, theme.muted, cx)
+            y += text_size(draw, line, font)[1] + 12
+        return y
 
-    desc_lines = []
+    # proposal 3: title integrated with dashboard-like framing.
+    card_x0 = area_x0
+    card_x1 = area_x1
+    draw.rectangle([card_x0, top_y, card_x1, top_y + 1270], outline=theme.grid, width=4)
+    draw.rectangle([card_x0, top_y, card_x0 + 23, top_y + 1270], fill=theme.accent)
+    x = card_x0 + 60
+    y = top_y + 60
+    label_font = fnt("Bold", 28)
+    draw.text((x, y), "SYSTEM / AGENTIC AI", font=label_font, fill=theme.accent)
+    y += 85
+    title_font, _ = fit_font(draw, TITLE_LINES[0], "Bold", int(max_w * 0.90), 680)
+    title2_font, _ = fit_font(draw, TITLE_LINES[1], "Bold", int(max_w * 0.90), 680)
+    title3_font, _ = fit_font(draw, TITLE_LINES[2], "Bold", int(max_w * 0.90), 375)
+    for idx, (line, font) in enumerate([(TITLE_LINES[0], title_font), (TITLE_LINES[1], title2_font), (TITLE_LINES[2], title3_font)]):
+        draw.text((x, y), line, font=font, fill=theme.main if idx != 1 else theme.accent)
+        y += text_size(draw, line, font)[1] + 10
+    y += 22
+    draw.line([(x, y), (card_x1 - 60, y)], fill=theme.grid, width=4)
+    y += 35
+    for line in SUBTITLE_LINES:
+        font, _ = fit_font(draw, line, "SemiBold", int(max_w * 0.82), 140, 65, 2)
+        draw.text((x, y), line, font=font, fill=theme.muted)
+        y += text_size(draw, line, font)[1] + 13
+    return y
+
+
+def draw_common_spine(img, theme, proposal):
+    draw = ImageDraw.Draw(img)
+    spine_cx = (SPINE_X0 + SPINE_X1) // 2
+    draw.rectangle([SPINE_X0, 0, SPINE_X0 + 4, H], fill=theme.grid)
+    draw.rectangle([SPINE_X1 - 4, 0, SPINE_X1, H], fill=theme.grid)
+    rotated_text(img, SERIES_NAME, fnt("Bold", 70), theme.accent, spine_cx, int(H * 0.12))
+    rotated_text(img, SPINE_TITLE, fnt("Bold", 145), theme.main, spine_cx, int(H * 0.50))
+    rotated_text(img, AUTHOR, fnt("Bold", 90), theme.accent2, spine_cx, int(H * 0.89))
+
+
+def draw_back_cover(draw, theme: Theme, proposal: int):
+    bx0, bx1 = BLEED + 260, SPINE_X0 - 260
+    width = bx1 - bx0
+    heading = fnt("Bold", 82)
+    body = fnt("Regular", 58)
+    label = fnt("Bold", 28)
+    y = BLEED + 250
+
+    draw.text((bx0, y), "ABOUT THIS BOOK", font=heading, fill=theme.back_label)
+    y += 120
+    draw.rectangle([bx0, y, bx1, y + 5], fill=theme.back_rule)
+    y += 55
     for i, para in enumerate(ABOUT_BOOK):
-        desc_lines += wrap_text(draw, para, f_body, CONTENT_W)
-        if i < len(ABOUT_BOOK) - 1:
-            desc_lines += [""]
+        for line in wrap_text(draw, para, body, width):
+            draw.text((bx0, y), line, font=body, fill=theme.main)
+            y += 82
+        if i != len(ABOUT_BOOK) - 1:
+            y += 35
+    y += 95
+    draw.rectangle([bx0, y, bx1, y + 2], fill=theme.back_rule)
+    y += 80
 
-    bio_lines = (
-        wrap_text(draw, ABOUT_AUTHOR, f_body, CONTENT_W)
-        + [""]
-        + wrap_text(draw, ABOUT_AUTHOR_2, f_body, CONTENT_W)
-    )
+    draw.text((bx0, y), "ABOUT THE AUTHOR", font=heading, fill=theme.back_label)
+    y += 120
+    draw.rectangle([bx0, y, bx1, y + 5], fill=theme.back_rule)
+    y += 55
+    for para in [ABOUT_AUTHOR, ABOUT_AUTHOR_2]:
+        for line in wrap_text(draw, para, body, width):
+            draw.text((bx0, y), line, font=body, fill=theme.main)
+            y += 82
+        y += 30
+    y += 80
+    draw.rectangle([bx0, y, bx1, y + 2], fill=theme.back_rule)
+    y += 70
+    draw.text((bx0, y), "SERIES", font=heading, fill=theme.back_label)
+    y += 120
+    draw.rectangle([bx0, y, bx1, y + 5], fill=theme.back_rule)
+    y += 55
+    for line in wrap_text(draw, SERIES_TEXT, body, width):
+        draw.text((bx0, y), line, font=body, fill=theme.main)
+        y += 82
 
-    also_lines = wrap_text(draw, ALSO_TEXT, f_body, CONTENT_W)
+    # Technical footer
+    footer_y = H - 520
+    draw.text((bx0, footer_y), "JAVA  ·  LANGCHAIN4J  ·  LANGGRAPH4J", font=label, fill=theme.muted)
+    # Reserve barcode area on lower-left-ish part of back cover.
+    barcode_w = round(2.0 * DPI)
+    barcode_h = round(1.2 * DPI)
+    barcode_x = bx1 - barcode_w
+    barcode_y = H - BLEED - barcode_h - 30
+    draw.rectangle([barcode_x, barcode_y, barcode_x + barcode_w, barcode_y + barcode_h], fill=theme.main)
 
-    start_y = BLEED + 300
-    y = start_y
-    y = draw_zone(y, "ABOUT THIS BOOK", desc_lines)
-    y = zone_separator(y)
-    y = draw_zone(y, "ABOUT THE AUTHOR", bio_lines)
-    y = zone_separator(y)
-    y = draw_zone(y, "SERIES", also_lines)
 
-    print(f"Title font size: {sz_title}")
-    print(f"Title y: {y_t1}, {y_t2}, {y_t3}")
-    print(f"Subtitle y: {sy}")
-    print(f"Back content end: {y}")
+def build_cover(theme: Theme, proposal: int):
+    print(f"Building proposal {proposal}: {theme.name}")
+    img = Image.new("RGB", (W, H), theme.background)
+    draw = ImageDraw.Draw(img)
+    fc_cx = (FRONT_X0 + FRONT_X1) // 2
+    fx0 = FRONT_X0 + 270
+    fx1 = FRONT_X1 - 270
 
+    # BACKGROUND STYLE
+    if proposal == 1:
+        # Subtle vertical data columns and runtime marks.
+        for x in range(FRONT_X0 + 40, FRONT_X1, 170):
+            draw.line([(x, 0), (x, H)], fill=theme.grid, width=2)
+        for x in [FRONT_X0 + 250, FRONT_X1 - 250]:
+            for y in range(350, H, 420):
+                draw.ellipse([x - 7, y - 7, x + 7, y + 7], outline=theme.accent, width=3)
+        series_font = fnt("Bold", 30)
+        draw.text((fx0, 170), SERIES_NAME, font=series_font, fill=theme.accent)
+        draw_runtime_graph(draw, theme, fx0, fx1, 2750, 5900, compact=True)
+        end_y = draw_title_block(draw, theme, fc_cx, fx0, fx1, 420, proposal)
+    elif proposal == 2:
+        # Blueprint grid on front.
+        grid_step = 135
+        for x in range(FRONT_X0 + 20, FRONT_X1, grid_step):
+            draw.line([(x, 0), (x, H)], fill=theme.grid, width=2)
+        for y in range(0, H, grid_step):
+            draw.line([(FRONT_X0, y), (FRONT_X1, y)], fill=theme.grid, width=2)
+        draw.text((fx0, 165), SERIES_NAME, font=fnt("Bold", 30), fill=theme.accent)
+        end_y = draw_title_block(draw, theme, fc_cx, fx0, fx1, 430, proposal)
+        draw_blueprint(draw, theme, fx0, fx1, max(end_y + 190, 3000), 6050)
+    else:
+        # Control-room title card and dashboard underneath.
+        draw.text((fx0, 165), SERIES_NAME, font=fnt("Bold", 30), fill=theme.accent)
+        end_y = draw_title_block(draw, theme, fc_cx, fx0, fx1, 390, proposal)
+        dashboard_y = max(end_y + 120, 3600)
+        draw_control_room(draw, theme, fx0, fx1, dashboard_y, 6050)
+
+    # Front footer / author
+    author_font = fnt("Bold", 95)
+    aw, ah = text_size(draw, AUTHOR, author_font)
+    draw.text((fc_cx - aw // 2, H - BLEED - 230), AUTHOR, font=author_font, fill=theme.accent2)
+
+    draw_common_spine(img, theme, proposal)
+    draw_back_cover(draw, theme, proposal)
     return img
 
 
-# ── EXPORT ─────────────────────────────────────────────────────────────────────
-
 def save_png(img, path):
     img.save(path, dpi=(DPI, DPI))
-    size_mb = os.path.getsize(path) / 1024 / 1024
-    print(f"PNG saved: {path} ({size_mb:.1f} MB)")
+    print(f"PNG: {path}  size={os.path.getsize(path)/1024/1024:.1f} MB")
 
 
 def save_pdf(png_path, pdf_path):
-    w_pt = FULL_W_IN * 72
-    h_pt = FULL_H_IN * 72
-    c = rl_canvas.Canvas(pdf_path, pagesize=(w_pt, h_pt))
+    c = rl_canvas.Canvas(pdf_path, pagesize=(FULL_W_IN * 72, FULL_H_IN * 72))
     c.setPageCompression(0)
-    c.drawImage(png_path, 0, 0, width=w_pt, height=h_pt)
+    c.drawImage(png_path, 0, 0, width=FULL_W_IN * 72, height=FULL_H_IN * 72)
     c.save()
-    size_mb = os.path.getsize(pdf_path) / 1024 / 1024
-    print(f"PDF saved: {pdf_path} ({size_mb:.1f} MB)")
+    print(f"PDF: {pdf_path}  size={os.path.getsize(pdf_path)/1024/1024:.1f} MB")
 
 
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    img = build_cover()
-    png_path = os.path.join(OUTPUT_DIR, "reliable_ai_agents_cover.png")
-    pdf_path = os.path.join(OUTPUT_DIR, "reliable_ai_agents_cover.pdf")
-    save_png(img, png_path)
-    save_pdf(png_path, pdf_path)
-    print("Done.")
-    print(f"PNG: {png_path}")
-    print(f"PDF: {pdf_path}")
+    # Clean previous generated artifacts.
+    for name in os.listdir(OUTPUT_DIR):
+        if name.endswith((".png", ".pdf")):
+            os.remove(os.path.join(OUTPUT_DIR, name))
+
+    for idx, theme in enumerate(THEMES, 1):
+        img = build_cover(theme, idx)
+        stem = f"reliable_ai_agents_proposal_{idx}"
+        png = os.path.join(OUTPUT_DIR, stem + ".png")
+        pdf = os.path.join(OUTPUT_DIR, stem + ".pdf")
+        save_png(img, png)
+        save_pdf(png, pdf)
+        del img
+
+    print("Generated 3 cover proposals.")
 
 
 if __name__ == "__main__":

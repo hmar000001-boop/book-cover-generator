@@ -1,10 +1,11 @@
-name: Generate Book Cover
+name: Generate Reliable AI Agents Cover Proposals
 
 on:
   workflow_dispatch:
   push:
     paths:
       - "cover_generator.py"
+      - "cover_config.txt"
       - "requirements.txt"
       - ".github/workflows/generate-covers.yml"
 
@@ -34,33 +35,42 @@ jobs:
             curl -fsSL "$base/$font" -o "fonts/$font"
           done
 
-      - name: Install Python dependencies
+      - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
-      - name: Generate PNG and PDF covers
+      - name: Generate 3 cover proposals
         run: python cover_generator.py
 
-      - name: Validate output dimensions
+      - name: Validate all cover dimensions and proposal count
         run: |
           python - <<'PY'
           from PIL import Image
           from pathlib import Path
 
           expected = (11219, 6750)
-          png = Path("output/reliable_ai_agents_cover.png")
-          with Image.open(png) as image:
-              actual = image.size
-          print(f"Expected: {expected}")
-          print(f"Actual:   {actual}")
-          if actual != expected:
-              raise SystemExit(f"Unexpected PNG size: {actual}")
+          output = Path("output")
+          pngs = sorted(output.glob("reliable_ai_agents_proposal_*.png"))
+          pdfs = sorted(output.glob("reliable_ai_agents_proposal_*.pdf"))
+          if len(pngs) != 3 or len(pdfs) != 3:
+              raise SystemExit(f"Expected 3 PNG + 3 PDF files, found {len(pngs)} PNG and {len(pdfs)} PDF")
+
+          for path in pngs:
+              with Image.open(path) as image:
+                  actual = image.size
+              print(f"{path.name}: {actual}")
+              if actual != expected:
+                  raise SystemExit(f"Unexpected size for {path}: {actual}; expected {expected}")
           PY
 
-      - name: Upload generated covers
+      - name: Upload 3 proposals
         uses: actions/upload-artifact@v4
         with:
-          name: reliable-ai-agents-cover
+          name: reliable-ai-agents-cover-proposals
           path: |
-            output/reliable_ai_agents_cover.png
-            output/reliable_ai_agents_cover.pdf
+            output/reliable_ai_agents_proposal_1.png
+            output/reliable_ai_agents_proposal_1.pdf
+            output/reliable_ai_agents_proposal_2.png
+            output/reliable_ai_agents_proposal_2.pdf
+            output/reliable_ai_agents_proposal_3.png
+            output/reliable_ai_agents_proposal_3.pdf
           if-no-files-found: error

@@ -1,11 +1,11 @@
 TITLE: Reliable AI Agents: Architecture and Implementation
-TITLE LINE 1: Reliable
-TITLE LINE 2: AI Agents
-TITLE LINE 3: Architecture and Implementation
+TITLE LINES: Reliable | AI Agents | Architecture and Implementation
 SUBTITLE: Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j
-SERIES: From LLMs to Agent Ecosystems
+SUBTITLE LAYOUT: Memory, Planning, and Recovery | for Production Systems | Using Java, LangChain4j, and LangGraph4j
+SERIES: PRODUCTION AI ENGINEERING
 KDP FULL COVER: 18.698 x 11.250 in
 KDP TRIM: 8.5 x 11 in
 KDP SPINE: 1.448 in
 BLEED: 0.125 in
 DPI: 600
+PROPOSALS: 3

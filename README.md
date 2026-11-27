@@ -1,6 +1,6 @@
-# Reliable AI Agents — KDP Cover Generator
+# Reliable AI Agents — 3 KDP Cover Proposals
 
-This project generates the full KDP cover spread for:
+This GitHub Actions project generates **three different cover layout/color proposals in one CI run** for:
 
 **Reliable AI Agents: Architecture and Implementation**
 
@@ -8,42 +8,39 @@ Subtitle:
 
 **Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j**
 
-The existing cover layout, typography hierarchy, colors, circuit treatment, spine structure, and back-cover zones are retained. The requested content changes are:
+## Content changes
 
-- `VOLUME X` is removed.
-- The volume badge is replaced with the series name: `From LLMs to Agent Ecosystems`.
-- The title and subtitle are updated for this book.
-- The KDP template dimensions are updated to the supplied measurements.
+- The only series identity is **PRODUCTION AI ENGINEERING**.
+- **From LLMs to Agent Ecosystems** has been removed completely.
+- The title and subtitle have been re-laid out for stronger visibility and hierarchy.
 
-## Template dimensions
+## Three proposals
 
-- Full spread: 18.698" × 11.250"
-- Book trim: 8.5" × 11"
-- Spine: 1.448"
-- Outer bleed: 0.125"
-- Render resolution: 600 DPI
-- PNG output: 11219 × 6750 px
+1. **Midnight Runtime** — graphite / electric mint / signal orange; execution, failure, and recovery graph.
+2. **Blueprint System** — deep blueprint blue / cyan / amber; architectural drawing aesthetic.
+3. **Control Room** — black / green / orange; production runtime dashboard aesthetic.
 
-## Local run
+## KDP dimensions
 
-Install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Install the Poppins font family and make it available to Pillow, then run:
-
-```bash
-python cover_generator.py
-```
-
-Generated files are written to `output/`.
+- Full spread: **18.698" × 11.250"**
+- Front/back trim: **8.5" × 11"**
+- Spine: **1.448"**
+- Outer bleed: **0.125"**
+- Render resolution: **600 DPI**
+- PNG dimensions: **11219 × 6750 px**
 
 ## GitHub Actions
 
-The workflow is:
+Workflow:
 
 `.github/workflows/generate-covers.yml`
 
-It runs on `workflow_dispatch` and whenever the cover generator, requirements, or workflow changes. The workflow downloads the Poppins family from the Google Fonts repository at build time, installs Python dependencies, generates the PNG/PDF, validates the PNG dimensions, and uploads both files as a GitHub Actions artifact named `reliable-ai-agents-cover`. The font binaries are intentionally not included in this ZIP.
+Run it manually with **workflow_dispatch**. One workflow run produces:
+
+- `reliable_ai_agents_proposal_1.png` + `.pdf`
+- `reliable_ai_agents_proposal_2.png` + `.pdf`
+- `reliable_ai_agents_proposal_3.png` + `.pdf`
+
+All six files are uploaded together as the `reliable-ai-agents-cover-proposals` artifact.
+
+Poppins font binaries are downloaded during CI and are not included in this ZIP.
