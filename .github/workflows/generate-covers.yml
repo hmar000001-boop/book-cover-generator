@@ -1,0 +1,66 @@
+name: Generate Book Cover
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "cover_generator.py"
+      - "requirements.txt"
+      - ".github/workflows/generate-covers.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Download Poppins fonts
+        run: |
+          set -euo pipefail
+          mkdir -p fonts
+          base="https://raw.githubusercontent.com/google/fonts/main/ofl/poppins"
+          for font in Poppins-Regular.ttf Poppins-Italic.ttf Poppins-SemiBold.ttf Poppins-Bold.ttf; do
+            curl -fsSL "$base/$font" -o "fonts/$font"
+          done
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Generate PNG and PDF covers
+        run: python cover_generator.py
+
+      - name: Validate output dimensions
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+
+          expected = (11219, 6750)
+          png = Path("output/reliable_ai_agents_cover.png")
+          with Image.open(png) as image:
+              actual = image.size
+          print(f"Expected: {expected}")
+          print(f"Actual:   {actual}")
+          if actual != expected:
+              raise SystemExit(f"Unexpected PNG size: {actual}")
+          PY
+
+      - name: Upload generated covers
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliable-ai-agents-cover
+          path: |
+            output/reliable_ai_agents_cover.png
+            output/reliable_ai_agents_cover.pdf
+          if-no-files-found: error
