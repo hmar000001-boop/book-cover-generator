@@ -13,13 +13,13 @@ The design keeps the original dark technical/circuit-board direction, restores t
 - Main title: **Reliable AI Agents**, deliberately dominant.
 - Secondary title: **Architecture and Implementation**, enlarged and separated from the main title with more vertical breathing room.
 - Subtitle: *Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j*. Java and both Java frameworks share one palette-specific technology accent.
-- Spine: **FIRST EDITION** aligned toward the left edge; **Reliable AI Agents** centred; **HAYTHEM ABER** aligned toward the right edge. The two side labels use equal padding from their respective spine edges.
+- Spine: **FIRST EDITION**, **Reliable AI Agents**, and **HAYTHEM ABER** share one vertical centreline across the spine width. FIRST EDITION and the author sit at opposite ends with the same 250 px visible margin from the trimmed top and bottom edges; the book title is centred along the spine.
 - Contributor: Jihen Fatnassi.
 - Back cover: the supplied two-paragraph description, author biography, and **OTHER BOOKS BY THE AUTHOR**.
 - Other-book listing: *Architecting AI Agent Systems*. The paperback/Amazon and digital PDF/Leanpub availability notes share one line.
 - No barcode, barcode placeholder, or barcode box is drawn.
 
-The front layout is intentionally top-anchored rather than vertically centring every element as one group. Main title, descriptor, subtitle, and contributor remain horizontally centred on the front panel.
+The front layout is intentionally top-anchored rather than vertically centring every element as one group. Main title, descriptor, subtitle, and contributor remain horizontally centred on the front panel. The descriptor sits closer to the main title; the subtitle is reduced from the previous draft; and the contributor line has a larger gap below the subtitle.
 
 ## Colour palette options
 
@@ -37,6 +37,8 @@ The default print-ready output uses **Midnight Circuit**, the current navy/cyan/
 | 8 | **Forest Copper** | Dark forest, soft lime, copper, warm amber |
 
 Each palette changes the background, circuit pattern, title accent, badge, divider, subtitle tone, and back-cover headings/rules. Java, LangChain4j, and LangGraph4j share the selected palette's technology-accent colour.
+
+Back-cover body copy uses 68 px type with 96 px line spacing, a small increase from the previous 64 px draft.
 
 The generated comparison files are:
 
@@ -117,7 +119,7 @@ The workflow is `.github/workflows/generate-covers.yml`. On qualifying pushes, p
 1. Installs the pinned Python dependencies.
 2. Downloads Poppins into the ephemeral runner workspace.
 3. Validates the supplied trim, bleed, spine, and total-spread dimensions.
-4. Runs the automated tests for the cover geometry, spine alignment, title layout, descriptions, marketplaces, and palette set.
+4. Runs the automated tests for the cover geometry, spine centreline alignment and matched end margins, revised title/subtitle spacing, back-cover typography, descriptions, marketplaces, and palette set.
 5. Generates the default full-resolution PDF/PNG/preview plus all eight palette comparison previews.
 6. Uploads the complete `dist/` folder as a 30-day GitHub Actions artifact.
 

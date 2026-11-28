@@ -167,13 +167,15 @@ BADGE_TEXT_SIZE = 138
 SPINE_TEXT_SIZE = 138
 MAIN_TITLE_START_SIZE = 720
 TITLE_DESCRIPTOR_START_SIZE = 188
-SUBTITLE_START_SIZE = 195
+SUBTITLE_START_SIZE = 165
 FRONT_BADGE_TOP_Y = 150
 BADGE_TO_TITLE_GAP = 760
-TITLE_TO_DESCRIPTOR_GAP = 540
+TITLE_TO_DESCRIPTOR_GAP = 360
 DESCRIPTOR_TO_SUBTITLE_GAP = 230
-SUBTITLE_TO_CONTRIBUTOR_GAP = 105
-SPINE_SIDE_PADDING = 115
+SUBTITLE_TO_CONTRIBUTOR_GAP = 200
+SPINE_END_PADDING = 250
+BACK_BODY_TEXT_SIZE = 68
+BACK_BODY_LINE_HEIGHT = 96
 
 FONT_FILES = {
     "Regular": "Poppins-Regular.ttf",
@@ -329,6 +331,14 @@ def rotated_text_image(
     return temp.rotate(-90, expand=True, resample=Image.Resampling.BICUBIC)
 
 
+def visible_alpha_bbox(image: Image.Image) -> tuple[int, int, int, int]:
+    """Return the visible glyph bounds, excluding transparent rotation padding."""
+    bbox = image.getchannel("A").getbbox()
+    if bbox is None:
+        raise ValueError("Rotated text image contains no visible glyphs")
+    return bbox
+
+
 def draw_rotated_text(
     img: Image.Image,
     text: str,
@@ -337,18 +347,33 @@ def draw_rotated_text(
     center_x: int,
     center_y: int,
 ) -> tuple[int, int]:
+    """Place rotated text by its visible glyph bounds, not transparent padding."""
     rotated = rotated_text_image(text, font, color)
-    img.paste(rotated, (center_x - rotated.width // 2, center_y - rotated.height // 2), rotated)
-    return rotated.width, rotated.height
+    left, top, right, bottom = visible_alpha_bbox(rotated)
+    visible_center_x = (left + right) / 2
+    visible_center_y = (top + bottom) / 2
+    paste_x = round(center_x - visible_center_x)
+    paste_y = round(center_y - visible_center_y)
+    img.paste(rotated, (paste_x, paste_y), rotated)
+    return right - left, bottom - top
 
 
-def spine_side_center(layout: Layout, side: str, rotated_width: int, padding: int = SPINE_SIDE_PADDING) -> int:
-    """Return a spine-text centre with equal visible padding from either edge."""
-    if side == "left":
-        return layout.spine_x0 + padding + rotated_width // 2
-    if side == "right":
-        return layout.spine_x1 - padding - rotated_width // 2
-    raise ValueError("side must be 'left' or 'right'")
+def spine_end_center_y(
+    layout: Layout,
+    rotated_image: Image.Image,
+    end: str,
+    padding: int = SPINE_END_PADDING,
+) -> int:
+    """Place a spine label with a specified visible margin from a trimmed end."""
+    _, top, _, bottom = visible_alpha_bbox(rotated_image)
+    visible_height = bottom - top
+    trim_top = layout.bleed
+    trim_bottom = layout.canvas_h - layout.bleed
+    if end == "top":
+        return round(trim_top + padding + visible_height / 2)
+    if end == "bottom":
+        return round(trim_bottom - padding - visible_height / 2)
+    raise ValueError("end must be 'top' or 'bottom'")
 
 
 def draw_circuit(
@@ -492,16 +517,18 @@ def draw_cover(fonts: FontLoader, palette: Palette = DEFAULT_PALETTE) -> Image.I
     draw.rectangle([layout.spine_x0, 0, layout.spine_x0 + 4, layout.canvas_h], fill=spine_divider)
     draw.rectangle([layout.spine_x1 - 4, 0, layout.spine_x1, layout.canvas_h], fill=spine_divider)
 
-    # Spine typography. FIRST EDITION sits toward the left edge and the author
-    # toward the right edge, with equal visible padding from both spine edges.
+    # Spine typography uses one shared centreline across the spine width.
+    # FIRST EDITION and the author sit at opposite ends with identical visible
+    # margins from the trimmed top and bottom edges; the book title is centred.
     spine_font = fonts.get("Bold", SPINE_TEXT_SIZE)
     edition_image = rotated_text_image(SPINE_LABEL, spine_font, palette.badge)
     author_image = rotated_text_image(AUTHOR, spine_font, palette.primary)
-    edition_x = spine_side_center(layout, "left", edition_image.width)
-    author_x = spine_side_center(layout, "right", author_image.width)
-    draw_rotated_text(img, SPINE_LABEL, spine_font, palette.badge, edition_x, int(layout.canvas_h * 0.19))
-    draw_rotated_text(img, SPINE_TITLE, spine_font, palette.white, layout.spine_center, int(layout.canvas_h * 0.49))
-    draw_rotated_text(img, AUTHOR, spine_font, palette.primary, author_x, int(layout.canvas_h * 0.88))
+    edition_y = spine_end_center_y(layout, edition_image, "top")
+    title_y = (layout.bleed + (layout.canvas_h - layout.bleed)) // 2
+    author_y_spine = spine_end_center_y(layout, author_image, "bottom")
+    draw_rotated_text(img, SPINE_LABEL, spine_font, palette.badge, layout.spine_center, edition_y)
+    draw_rotated_text(img, SPINE_TITLE, spine_font, palette.white, layout.spine_center, title_y)
+    draw_rotated_text(img, AUTHOR, spine_font, palette.primary, layout.spine_center, author_y_spine)
 
     # Front cover layout. The original anchored hierarchy is retained; text is
     # horizontally centred, but the full composition is not vertically centred.
@@ -595,8 +622,8 @@ def draw_cover(fonts: FontLoader, palette: Palette = DEFAULT_PALETTE) -> Image.I
     content_x0 = layout.back_x0 + (layout.back_width_px - content_w) // 2
     content_x1 = content_x0 + content_w
     label_font = fonts.get("Bold", 86)
-    body_font = fonts.get("Regular", 64)
-    line_h = 90
+    body_font = fonts.get("Regular", BACK_BODY_TEXT_SIZE)
+    line_h = BACK_BODY_LINE_HEIGHT
     label_h = 72
     rule_h = 5
     gap_after_label = 45
