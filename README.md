@@ -1,60 +1,128 @@
-# Reliable AI Agents — Cover Proposal Generator
+# Reliable AI Agents — KDP Cover Generator
 
-Generates three text-focused KDP full-cover proposals in one GitHub Actions run.
+This repository generates a full-wrap paperback cover for:
 
-## Book
+**Reliable AI Agents: Architecture and Implementation**  
+*Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j*
 
-**Series:** PRODUCTION AI ENGINEERING  
-**Title:** Reliable AI Agents: Architecture and Implementation  
-**Subtitle:** Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j
+The design keeps the original dark technical/circuit-board direction, restores the top-anchored front-cover composition, and provides eight selectable colour palettes for review.
 
-The previous `From LLMs to Agent Ecosystems` series line and all `VOLUME X` labels have been removed.
+## Current cover composition
 
-## KDP dimensions
+- Front badge: **PRODUCTION AI ENGINEERING**.
+- Main title: **Reliable AI Agents**, deliberately dominant.
+- Secondary title: **Architecture and Implementation**, enlarged and separated from the main title with more vertical breathing room.
+- Subtitle: *Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j*. Java and both Java frameworks share one palette-specific technology accent.
+- Spine: **FIRST EDITION** aligned toward the left edge; **Reliable AI Agents** centred; **HAYTHEM ABER** aligned toward the right edge. The two side labels use equal padding from their respective spine edges.
+- Contributor: Jihen Fatnassi.
+- Back cover: the supplied two-paragraph description, author biography, and **OTHER BOOKS BY THE AUTHOR**.
+- Other-book listing: *Architecting AI Agent Systems*. The paperback/Amazon and digital PDF/Leanpub availability notes share one line.
+- No barcode, barcode placeholder, or barcode box is drawn.
 
-- Full spread: **18.698 x 11.250 in**
-- Trim: **8.5 x 11 in**
-- Spine: **1.448 in**
-- Bleed: **0.125 in**
-- Output: **11219 x 6750 px @ 600 DPI**
-- Barcode reservation: **2.000 x 1.200 in**
+The front layout is intentionally top-anchored rather than vertically centring every element as one group. Main title, descriptor, subtitle, and contributor remain horizontally centred on the front panel.
 
-## Design requirements implemented
+## Colour palette options
 
-- Original generous margins/padding retained.
-- No graphs, circuit boards, dashboards, or runtime illustrations.
-- Title and subtitle are given substantially more visual weight.
-- Three different color/style treatments are generated:
-  1. Graphite + mint
-  2. Deep blue + cyan
-  3. Charcoal + coral
-- Back cover geometry follows the original submitted layout. `ABOUT_BOOK` is intentionally empty until the final description is provided.
-- Java/Duke and LangGraph branding are placed as restrained technology identifiers rather than as decorative graphics.
+The default print-ready output uses **Midnight Circuit**, the current navy/cyan/gold/orange palette. Seven alternatives are included for comparison:
 
-## Branding note
+| # | Palette | Direction |
+|---:|---|---|
+| 1 | **Midnight Circuit (Current)** | Deep navy, electric cyan, antique gold, warm orange |
+| 2 | **Arctic Mint** | Deep blue-green, mint, pale gold, warm amber |
+| 3 | **Royal Voltage** | Dark indigo, violet, golden yellow, warm amber |
+| 4 | **Emerald Forge** | Forest-black green, emerald, muted brass, warm copper |
+| 5 | **Graphite Azure** | Graphite, bright azure, silver-gold, warm amber |
+| 6 | **Plum Orchid** | Aubergine, orchid pink, champagne, warm coral |
+| 7 | **Atlantic Coral** | Deep ocean teal, aqua, coral, warm peach |
+| 8 | **Forest Copper** | Dark forest, soft lime, copper, warm amber |
 
-The workflow downloads the official LangGraph OSS lockup from LangChain's official brand-assets source. LangChain's brand guidance says to preserve the supplied lockup and clear space.
+Each palette changes the background, circuit pattern, title accent, badge, divider, subtitle tone, and back-cover headings/rules. Java, LangChain4j, and LangGraph4j share the selected palette's technology-accent colour.
 
-For Java, the workflow uses Duke, the open-source Java mascot, instead of the Java Coffee Cup logo. Oracle's current Java branding guidance states that the Coffee Cup requires a written commercial trademark license and recommends Duke for representing the Java ecosystem when that license is not available.
+The generated comparison files are:
 
-If you have authorization to use the Java Coffee Cup logo, replace `assets/duke.png` and the Java asset configuration with your authorized artwork without modifying the supplied logo.
+- `dist/palette-gallery.jpg` — front-cover-only comparison of all eight palettes.
+- `dist/palette-full-wrap-gallery.jpg` — complete back/spine/front comparison of all eight palettes.
+- `dist/palette-previews/<palette>.jpg` — individual full-wrap preview for each palette.
+
+The full-resolution print PDF/PNG default to Midnight Circuit. Select another palette with `--palette <slug>` to make that palette the print-ready output.
+
+## KDP dimensions used
+
+All measurements are taken from the dimensions supplied for this project:
+
+| Item | Inches |
+|---|---:|
+| Trim size (back and front) | 8.5 × 11.0 |
+| Spine width | 1.448 |
+| Bleed | 0.125 on each outside edge |
+| Full spread | **18.698 × 11.250** |
+| Raster resolution | 600 DPI |
+
+The full-wrap PNG is rasterized at 600 DPI (11,219 × 6,750 px). The PDF page uses the exact supplied physical dimensions of 18.698 × 11.250 inches. The supplied spine width is treated as authoritative; before uploading, confirm it still matches the final interior page count and paper choice in the KDP cover calculator.
+
+## Generated files
+
+The default build writes:
+
+- `dist/reliable-ai-agents-cover.pdf` — full-wrap PDF at the exact physical page size.
+- `dist/reliable-ai-agents-cover.png` — full-resolution 600-DPI image.
+- `dist/reliable-ai-agents-cover-preview.jpg` — full-wrap preview.
+
+The all-palettes build also writes the two comparison galleries and eight individual palette previews listed above.
 
 ## Run locally
 
+Python 3.12 is used in CI. Install dependencies:
+
 ```bash
-pip install -r requirements.txt
-python cover_generator.py
+python -m pip install -r requirements.txt
 ```
 
-The CI workflow downloads the required Poppins fonts and official assets automatically.
+Download the Poppins TTF files to a local build directory (the font binaries are intentionally not committed):
 
-## GitHub Actions output
+```bash
+python scripts/download_fonts.py --output-dir .build/fonts
+```
 
-One workflow run produces:
+Generate the default print files and all eight palette previews:
 
-- `reliable_ai_agents_proposal_1.png`
-- `reliable_ai_agents_proposal_1.pdf`
-- `reliable_ai_agents_proposal_2.png`
-- `reliable_ai_agents_proposal_2.pdf`
-- `reliable_ai_agents_proposal_3.png`
-- `reliable_ai_agents_proposal_3.pdf`
+```bash
+python scripts/generate_cover.py \
+  --font-dir .build/fonts \
+  --output-dir dist \
+  --stem reliable-ai-agents-cover \
+  --palette midnight-circuit \
+  --all-palette-previews
+```
+
+Generate a print-ready cover with a different palette by changing `--palette`, for example:
+
+```bash
+python scripts/generate_cover.py --font-dir .build/fonts --palette arctic-mint
+```
+
+If Poppins is unavailable, the script uses an installed DejaVu Sans or Lato fallback. The GitHub Actions workflow downloads the pinned Poppins files before rendering.
+
+Run print-dimension checks and tests:
+
+```bash
+python scripts/generate_cover.py --check-only
+python -m unittest discover -s tests -v
+```
+
+## GitHub Actions
+
+The workflow is `.github/workflows/generate-covers.yml`. On qualifying pushes, pull requests, or manual runs it:
+
+1. Installs the pinned Python dependencies.
+2. Downloads Poppins into the ephemeral runner workspace.
+3. Validates the supplied trim, bleed, spine, and total-spread dimensions.
+4. Runs the automated tests for the cover geometry, spine alignment, title layout, descriptions, marketplaces, and palette set.
+5. Generates the default full-resolution PDF/PNG/preview plus all eight palette comparison previews.
+6. Uploads the complete `dist/` folder as a 30-day GitHub Actions artifact.
+
+Open the repository's **Actions** tab, select **Generate KDP cover**, open a successful run, and download the artifact from the run summary.
+
+## Print-preflight note
+
+The output is a visual cover build using the supplied KDP geometry. It does not replace final KDP template validation. In particular, confirm the spine width against the exact final interior page count and paper type before publication.
