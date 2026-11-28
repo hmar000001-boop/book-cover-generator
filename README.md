@@ -1,46 +1,60 @@
-# Reliable AI Agents — 3 KDP Cover Proposals
+# Reliable AI Agents — Cover Proposal Generator
 
-This GitHub Actions project generates **three different cover layout/color proposals in one CI run** for:
+Generates three text-focused KDP full-cover proposals in one GitHub Actions run.
 
-**Reliable AI Agents: Architecture and Implementation**
+## Book
 
-Subtitle:
+**Series:** PRODUCTION AI ENGINEERING  
+**Title:** Reliable AI Agents: Architecture and Implementation  
+**Subtitle:** Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j
 
-**Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j**
-
-## Content changes
-
-- The only series identity is **PRODUCTION AI ENGINEERING**.
-- **From LLMs to Agent Ecosystems** has been removed completely.
-- The title and subtitle have been re-laid out for stronger visibility and hierarchy.
-
-## Three proposals
-
-1. **Midnight Runtime** — graphite / electric mint / signal orange; execution, failure, and recovery graph.
-2. **Blueprint System** — deep blueprint blue / cyan / amber; architectural drawing aesthetic.
-3. **Control Room** — black / green / orange; production runtime dashboard aesthetic.
+The previous `From LLMs to Agent Ecosystems` series line and all `VOLUME X` labels have been removed.
 
 ## KDP dimensions
 
-- Full spread: **18.698" × 11.250"**
-- Front/back trim: **8.5" × 11"**
-- Spine: **1.448"**
-- Outer bleed: **0.125"**
-- Render resolution: **600 DPI**
-- PNG dimensions: **11219 × 6750 px**
+- Full spread: **18.698 x 11.250 in**
+- Trim: **8.5 x 11 in**
+- Spine: **1.448 in**
+- Bleed: **0.125 in**
+- Output: **11219 x 6750 px @ 600 DPI**
+- Barcode reservation: **2.000 x 1.200 in**
 
-## GitHub Actions
+## Design requirements implemented
 
-Workflow:
+- Original generous margins/padding retained.
+- No graphs, circuit boards, dashboards, or runtime illustrations.
+- Title and subtitle are given substantially more visual weight.
+- Three different color/style treatments are generated:
+  1. Graphite + mint
+  2. Deep blue + cyan
+  3. Charcoal + coral
+- Back cover geometry follows the original submitted layout. `ABOUT_BOOK` is intentionally empty until the final description is provided.
+- Java/Duke and LangGraph branding are placed as restrained technology identifiers rather than as decorative graphics.
 
-`.github/workflows/generate-covers.yml`
+## Branding note
 
-Run it manually with **workflow_dispatch**. One workflow run produces:
+The workflow downloads the official LangGraph OSS lockup from LangChain's official brand-assets source. LangChain's brand guidance says to preserve the supplied lockup and clear space.
 
-- `reliable_ai_agents_proposal_1.png` + `.pdf`
-- `reliable_ai_agents_proposal_2.png` + `.pdf`
-- `reliable_ai_agents_proposal_3.png` + `.pdf`
+For Java, the workflow uses Duke, the open-source Java mascot, instead of the Java Coffee Cup logo. Oracle's current Java branding guidance states that the Coffee Cup requires a written commercial trademark license and recommends Duke for representing the Java ecosystem when that license is not available.
 
-All six files are uploaded together as the `reliable-ai-agents-cover-proposals` artifact.
+If you have authorization to use the Java Coffee Cup logo, replace `assets/duke.png` and the Java asset configuration with your authorized artwork without modifying the supplied logo.
 
-Poppins font binaries are downloaded during CI and are not included in this ZIP.
+## Run locally
+
+```bash
+pip install -r requirements.txt
+python cover_generator.py
+```
+
+The CI workflow downloads the required Poppins fonts and official assets automatically.
+
+## GitHub Actions output
+
+One workflow run produces:
+
+- `reliable_ai_agents_proposal_1.png`
+- `reliable_ai_agents_proposal_1.pdf`
+- `reliable_ai_agents_proposal_2.png`
+- `reliable_ai_agents_proposal_2.pdf`
+- `reliable_ai_agents_proposal_3.png`
+- `reliable_ai_agents_proposal_3.pdf`

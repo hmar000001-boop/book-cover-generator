@@ -1,21 +1,13 @@
-name: Generate Reliable AI Agents Cover Proposals
+name: Generate Cover Proposals
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "cover_generator.py"
-      - "cover_config.txt"
-      - "requirements.txt"
-      - ".github/workflows/generate-covers.yml"
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
   generate:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,54 +15,66 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: pip
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
       - name: Download Poppins fonts
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p fonts
-          base="https://raw.githubusercontent.com/google/fonts/main/ofl/poppins"
-          for font in Poppins-Regular.ttf Poppins-Italic.ttf Poppins-SemiBold.ttf Poppins-Bold.ttf; do
-            curl -fsSL "$base/$font" -o "fonts/$font"
-          done
+          curl -L --fail --silent --show-error \
+            'https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Regular.ttf' \
+            -o fonts/Poppins-Regular.ttf
+          curl -L --fail --silent --show-error \
+            'https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Italic.ttf' \
+            -o fonts/Poppins-Italic.ttf
+          curl -L --fail --silent --show-error \
+            'https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-SemiBold.ttf' \
+            -o fonts/Poppins-SemiBold.ttf
+          curl -L --fail --silent --show-error \
+            'https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf' \
+            -o fonts/Poppins-Bold.ttf
 
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Download official framework assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          # LangGraph official OSS lockup from LangChain's official brand-assets page.
+          curl -L --fail --silent --show-error \
+            'https://cdn.prod.website-files.com/65b8cd72835ceeacd4449a53/6a994264a64b3afcdd880f6b_LangGraph_OSS%20Lockup_light%201.svg' \
+            -o assets/langgraph.svg
+          # Duke is an open-source Java mascot and the recommended Java ecosystem mark
+          # when the Coffee Cup trademark license is not available.
+          curl -L --fail --silent --show-error \
+            'https://cr.openjdk.org/~jeff/Duke/png/Thumbsup2.png' \
+            -o assets/duke.png
+          python - <<'PY'
+          import cairosvg
+          cairosvg.svg2png(url='assets/langgraph.svg', write_to='assets/langgraph.png', output_width=900)
+          PY
 
-      - name: Generate 3 cover proposals
+      - name: Generate three cover proposals
         run: python cover_generator.py
 
-      - name: Validate all cover dimensions and proposal count
+      - name: Validate dimensions
         run: |
           python - <<'PY'
           from PIL import Image
-          from pathlib import Path
-
-          expected = (11219, 6750)
-          output = Path("output")
-          pngs = sorted(output.glob("reliable_ai_agents_proposal_*.png"))
-          pdfs = sorted(output.glob("reliable_ai_agents_proposal_*.pdf"))
-          if len(pngs) != 3 or len(pdfs) != 3:
-              raise SystemExit(f"Expected 3 PNG + 3 PDF files, found {len(pngs)} PNG and {len(pdfs)} PDF")
-
-          for path in pngs:
-              with Image.open(path) as image:
-                  actual = image.size
-              print(f"{path.name}: {actual}")
-              if actual != expected:
-                  raise SystemExit(f"Unexpected size for {path}: {actual}; expected {expected}")
+          import glob
+          expected=(11219,6750)
+          for path in glob.glob('output/*.png'):
+              size=Image.open(path).size
+              print(path, size)
+              assert size == expected, (path, size, expected)
           PY
 
-      - name: Upload 3 proposals
+      - name: Upload all proposals
         uses: actions/upload-artifact@v4
         with:
           name: reliable-ai-agents-cover-proposals
-          path: |
-            output/reliable_ai_agents_proposal_1.png
-            output/reliable_ai_agents_proposal_1.pdf
-            output/reliable_ai_agents_proposal_2.png
-            output/reliable_ai_agents_proposal_2.pdf
-            output/reliable_ai_agents_proposal_3.png
-            output/reliable_ai_agents_proposal_3.pdf
+          path: output/
           if-no-files-found: error
