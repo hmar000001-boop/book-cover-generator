@@ -206,7 +206,7 @@ def main() -> int:
             "Validated and packaged: "
             f"{manifest['kdp_png_count']} KDP PNGs, "
             f"{manifest['kdp_pdf_count']} KDP PDFs, "
-            f"{manifest['leanpub_jpeg_count']} Leanpub JPEGs; "
+            f"{manifest['leanpub_upload_jpeg_count']} Leanpub JPEGs; "
             f"{manifest['dpi']} DPI; {manifest['png_pixels'][0]}x{manifest['png_pixels'][1]} pixels."
         )
         print(f"Archive: {args.archive} ({args.archive.stat().st_size / (1024 * 1024):.2f} MiB)")
