@@ -1,130 +1,108 @@
-# Reliable AI Agents — KDP Cover Generator
+# Reliable AI Agents — Logo-Free KDP + Leanpub Cover Generator
 
-This repository generates a full-wrap paperback cover for:
+This version removes the permanent prickly-pear logo completely from all cover artwork and generated outputs. The author's name remains as cover typography. There are no logo-placement variants and no logo asset dependencies.
 
-**Reliable AI Agents: Architecture and Implementation**  
-*Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j*
+## Background designs
 
-The design keeps the original dark technical/circuit-board direction, restores the top-anchored front-cover composition, and provides eight selectable colour palettes for review.
+- `circuit`: the established circuit-trace pattern, unchanged in character.
+- `encoded-data`: binary/hexadecimal typographic treatment. The large front `01` and back `10` marks are measured and drawn wholly inside their trim-safe panel rectangles. Supporting data columns are inset so no digits are clipped by panel edges or bleed.
+- `precision-material`: restrained brushed/machined surface.
 
-## Current cover composition
+## Palettes
 
-- Front badge: **PRODUCTION AI ENGINEERING**.
-- Main title: **Reliable AI Agents**, deliberately dominant.
-- Secondary title: **Architecture and Implementation**, enlarged and separated from the main title with more vertical breathing room.
-- Subtitle: *Memory, Planning, and Recovery for Production Systems Using Java, LangChain4j, and LangGraph4j*. Java and both Java frameworks share one palette-specific technology accent.
-- Spine: **FIRST EDITION**, **Reliable AI Agents**, and **HAYTHEM ABER** share one vertical centreline across the spine width. FIRST EDITION and the author sit at opposite ends with the same 250 px visible margin from the trimmed top and bottom edges; the book title is centred along the spine.
-- Contributor: Jihen Fatnassi.
-- Back cover: the supplied two-paragraph description, author biography, and **OTHER BOOKS BY THE AUTHOR**.
-- Other-book listing: *Architecting AI Agent Systems*. The paperback/Amazon and digital PDF/Leanpub availability notes share one line.
-- No barcode, barcode placeholder, or barcode box is drawn.
+Thirteen coordinated palettes are supported:
 
-The front layout is intentionally top-anchored rather than vertically centring every element as one group. Main title, descriptor, subtitle, and contributor remain horizontally centred on the front panel. The descriptor sits closer to the main title; the subtitle is reduced from the previous draft; and the contributor line has a larger gap below the subtitle.
+- Existing eight: Midnight Circuit, Arctic Mint, Royal Voltage, Emerald Forge, Graphite Azure, Plum Orchid, Atlantic Coral, Forest Copper.
+- Five additional non-blue choices: Oxblood & Ivory, Terracotta & Ink, Aubergine & Gold, Ochre & Ink, Olive & Parchment.
 
-## Colour palette options
+The pattern and colour system are independent. Every palette updates the front, back, spine, type, badge, separators and background details together. Key text/background pairs are contrast-checked at 4.5:1 or greater.
 
-The default print-ready output uses **Midnight Circuit**, the current navy/cyan/gold/orange palette. Seven alternatives are included for comparison:
+## Geometry
 
-| # | Palette | Direction |
-|---:|---|---|
-| 1 | **Midnight Circuit (Current)** | Deep navy, electric cyan, antique gold, warm orange |
-| 2 | **Arctic Mint** | Deep blue-green, mint, pale gold, warm amber |
-| 3 | **Royal Voltage** | Dark indigo, violet, golden yellow, warm amber |
-| 4 | **Emerald Forge** | Forest-black green, emerald, muted brass, warm copper |
-| 5 | **Graphite Azure** | Graphite, bright azure, silver-gold, warm amber |
-| 6 | **Plum Orchid** | Aubergine, orchid pink, champagne, warm coral |
-| 7 | **Atlantic Coral** | Deep ocean teal, aqua, coral, warm peach |
-| 8 | **Forest Copper** | Dark forest, soft lime, copper, warm amber |
+The physical KDP wrap remains exactly as provided:
 
-Each palette changes the background, circuit pattern, title accent, badge, divider, subtitle tone, and back-cover headings/rules. Java, LangChain4j, and LangGraph4j share the selected palette's technology-accent colour.
+- Front and back trim: 8.5 × 11 in each.
+- Spine: 1.448 in.
+- Outer bleed: 0.125 in.
+- Full PDF page: 18.698 × 11.250 in.
+- At 600 DPI: 11,219 × 6,750 px (whole-pixel rounding); PDF physical dimensions remain exact.
+- Barcode artwork is not included.
 
-Back-cover body copy uses 68 px type with 96 px line spacing, a small increase from the previous 64 px draft.
-
-The generated comparison files are:
-
-- `dist/palette-gallery.jpg` — front-cover-only comparison of all eight palettes.
-- `dist/palette-full-wrap-gallery.jpg` — complete back/spine/front comparison of all eight palettes.
-- `dist/palette-previews/<palette>.jpg` — individual full-wrap preview for each palette.
-
-The full-resolution print PDF/PNG default to Midnight Circuit. Select another palette with `--palette <slug>` to make that palette the print-ready output.
-
-## KDP dimensions used
-
-All measurements are taken from the dimensions supplied for this project:
-
-| Item | Inches |
-|---|---:|
-| Trim size (back and front) | 8.5 × 11.0 |
-| Spine width | 1.448 |
-| Bleed | 0.125 on each outside edge |
-| Full spread | **18.698 × 11.250** |
-| Raster resolution | 600 DPI |
-
-The full-wrap PNG is rasterized at 600 DPI (11,219 × 6,750 px). The PDF page uses the exact supplied physical dimensions of 18.698 × 11.250 inches. The supplied spine width is treated as authoritative; before uploading, confirm it still matches the final interior page count and paper choice in the KDP cover calculator.
-
-## Generated files
-
-The default build writes:
-
-- `dist/reliable-ai-agents-cover.pdf` — full-wrap PDF at the exact physical page size.
-- `dist/reliable-ai-agents-cover.png` — full-resolution 600-DPI image.
-- `dist/reliable-ai-agents-cover-preview.jpg` — full-wrap preview.
-
-The all-palettes build also writes the two comparison galleries and eight individual palette previews listed above.
-
-## Run locally
-
-Python 3.12 is used in CI. Install dependencies:
+## Install and tests
 
 ```bash
 python -m pip install -r requirements.txt
-```
-
-Download the Poppins TTF files to a local build directory (the font binaries are intentionally not committed):
-
-```bash
-python scripts/download_fonts.py --output-dir .build/fonts
-```
-
-Generate the default print files and all eight palette previews:
-
-```bash
-python scripts/generate_cover.py \
-  --font-dir .build/fonts \
-  --output-dir dist \
-  --stem reliable-ai-agents-cover \
-  --palette midnight-circuit \
-  --all-palette-previews
-```
-
-Generate a print-ready cover with a different palette by changing `--palette`, for example:
-
-```bash
-python scripts/generate_cover.py --font-dir .build/fonts --palette arctic-mint
-```
-
-If Poppins is unavailable, the script uses an installed DejaVu Sans or Lato fallback. The GitHub Actions workflow downloads the pinned Poppins files before rendering.
-
-Run print-dimension checks and tests:
-
-```bash
-python scripts/generate_cover.py --check-only
 python -m unittest discover -s tests -v
 ```
 
-## GitHub Actions
+## Commands
 
-The workflow is `.github/workflows/generate-covers.yml`. On qualifying pushes, pull requests, or manual runs it:
+Preview all 3 designs × all 13 palettes at 120 DPI:
 
-1. Installs the pinned Python dependencies.
-2. Downloads Poppins into the ephemeral runner workspace.
-3. Validates the supplied trim, bleed, spine, and total-spread dimensions.
-4. Runs the automated tests for the cover geometry, spine centreline alignment and matched end margins, revised title/subtitle spacing, back-cover typography, descriptions, marketplaces, and palette set.
-5. Generates the default full-resolution PDF/PNG/preview plus all eight palette comparison previews.
-6. Uploads the complete `dist/` folder as a 30-day GitHub Actions artifact.
+```bash
+python src/generate_cover.py --dpi 120 --proof-matrix
+```
 
-Open the repository's **Actions** tab, select **Generate KDP cover**, open a successful run, and download the artifact from the run summary.
+Generate every front-only Leanpub file at 240 DPI (no back, spine or bleed):
 
-## Print-preflight note
+```bash
+python src/generate_cover.py --dpi 240 --leanpub-candidates
+```
 
-The output is a visual cover build using the supplied KDP geometry. It does not replace final KDP template validation. In particular, confirm the spine width against the exact final interior page count and paper type before publication.
+Generate all 39 KDP full wraps at 600 DPI, plus paired Leanpub exports:
+
+```bash
+python src/generate_cover.py --dpi 600 --print-candidates
+```
+
+Generate one selected KDP design/palette:
+
+```bash
+python src/generate_cover.py --dpi 600 --print-export --design encoded-data --palette terracotta-ink
+```
+
+## Output organisation
+
+- `previews/<design>/<palette>/`: complete spread, front and back review images.
+- `previews/galleries/`: comparison sheets.
+- `OUTPUT/LEANPUB/<design>/<palette>/`: front-only native-ratio (1800 × 2329) and 2:3 (1800 × 2700) JPEGs.
+- `OUTPUT/KDP/<design>/<palette>/`: 600-DPI lossless PNG, exact-size single-page PDF, preview JPEG.
+
+Leanpub image dimensions are theme-dependent; check your Leanpub book's Book Cover settings before upload. The 1800 × 2700 image is available as the padded 2:3 version.
+
+## Typography
+
+Poppins is the intended family. Poppins TTF files were not present in this environment, so local renderings use the declared DejaVu Sans fallback. Supply the original Regular, Bold, Italic and SemiBold Poppins TTF files with `--font-dir` for typography-exact output.
+
+## GitHub Actions CI and production artifacts
+
+The repository includes `.github/workflows/cover-production.yml`.
+
+- Pull requests and pushes to `main` install the pinned-compatible Python dependencies, run all unit tests, and render the complete design/palette proof matrix at 120 DPI into the runner's temporary directory.
+- A push to `main` and a manual **Actions → Cover Generator CI → Run workflow** both run the production build for all 3 active designs × 13 palettes at **600 DPI**.
+- Production builds download the four Poppins static TTFs and their upstream SIL Open Font License from a pinned Google Fonts repository commit. The font files are downloaded only in the runner; they are not included in the source ZIP.
+- Before upload, `scripts/package_ci_output.py` validates all 39 lossless PNGs, all 39 exact-size single-page PDFs and all 78 Leanpub JPEGs. It verifies pixel dimensions, DPI metadata, PDF MediaBoxes, output counts and ZIP integrity.
+- The uploaded workflow artifact is a ZIP containing only `KDP/`, `LEANPUB/`, `manifest.json` and `SHA256SUMS.txt`. It excludes previews and excludes an `OUTPUT/` directory wrapper.
+
+The workflow artifact is the production output. It is not committed back into the source repository.
+
+## Source-only ZIP
+
+To create a source archive for upload to GitHub, with only code, tests, documentation, requirements and CI configuration:
+
+```bash
+python scripts/package_source.py --archive ../reliable-ai-agents-cover-generator-source.zip
+```
+
+The packager has an explicit source-file allowlist and rejects generated `OUTPUT/`, `previews/`, Python caches, images, PDFs and nested ZIPs. The project `.gitignore` also excludes generated art and local caches.
+
+## Local production run
+
+Install the requirements, obtain the four Poppins TTF files plus the upstream `OFL.txt`, then run:
+
+```bash
+python src/generate_cover.py --dpi 600 --font-dir /path/to/poppins --print-candidates
+python scripts/package_ci_output.py --root . --archive ../reliable-ai-agents-cover-outputs-600dpi.zip
+```
+
+The KDP raster is lossless RGB PNG at 11,219 × 6,750 pixels with 600-DPI metadata. The PDF has an exact 18.698 × 11.250 inch page box. These are raster-based full-wrap designs; the PDF preserves the exact physical page size but the text/artwork is not vector content.

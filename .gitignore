@@ -1,4 +1,18 @@
-.build/
+# Generated artwork and review material — never commit to the source project.
+OUTPUT/
+previews/
+
+# Local font cache/downloads.
+.ci-fonts/
+
+# Python caches and environments.
 __pycache__/
 *.py[cod]
-.verify/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Local archives and checksums.
+*.zip
+*.sha256

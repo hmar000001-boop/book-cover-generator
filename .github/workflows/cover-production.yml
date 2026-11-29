@@ -1,0 +1,116 @@
+name: Cover Generator CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cover-generator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Unit tests and render smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Render every design and palette at proof resolution
+        run: >-
+          python src/generate_cover.py
+          --root "$RUNNER_TEMP/cover-proof"
+          --dpi 120
+          --proof-matrix
+
+  production-outputs:
+    name: Generate 600-DPI KDP and Leanpub outputs
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUNBUFFERED: "1"
+      POPPINS_COMMIT: "7085eb89a950e85db5b166b7a58d414544b4140c"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Download pinned Poppins fonts and OFL license
+        shell: bash
+        run: |
+          set -euo pipefail
+          FONT_DIR="$RUNNER_TEMP/poppins-fonts"
+          mkdir -p "$FONT_DIR"
+          BASE_URL="https://raw.githubusercontent.com/google/fonts/${POPPINS_COMMIT}/ofl/poppins"
+          for file in Poppins-Regular.ttf Poppins-Bold.ttf Poppins-Italic.ttf Poppins-SemiBold.ttf OFL.txt; do
+            curl --fail --location --silent --show-error --retry 4 --retry-delay 2 \
+              "$BASE_URL/$file" -o "$FONT_DIR/$file"
+            test -s "$FONT_DIR/$file"
+          done
+          for file in Poppins-Regular.ttf Poppins-Bold.ttf Poppins-Italic.ttf Poppins-SemiBold.ttf; do
+            size=$(stat -c '%s' "$FONT_DIR/$file")
+            test "$size" -gt 50000
+          done
+          echo "Poppins font bundle downloaded from google/fonts commit ${POPPINS_COMMIT}."
+
+      - name: Generate all 39 full-wrap designs at 600 DPI
+        run: >-
+          python src/generate_cover.py
+          --root "$RUNNER_TEMP/cover-build"
+          --dpi 600
+          --font-dir "$RUNNER_TEMP/poppins-fonts"
+          --print-candidates
+
+      - name: Validate and package production files (no previews)
+        run: |
+          python scripts/package_ci_output.py \
+            --root "$RUNNER_TEMP/cover-build" \
+            --archive "$RUNNER_TEMP/reliable-ai-agents-cover-outputs-600dpi.zip" \
+            --manifest "$RUNNER_TEMP/cover-output-manifest.json"
+          sha256sum "$RUNNER_TEMP/reliable-ai-agents-cover-outputs-600dpi.zip" \
+            > "$RUNNER_TEMP/reliable-ai-agents-cover-outputs-600dpi.zip.sha256"
+
+      - name: Upload high-definition covers
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliable-ai-agents-cover-outputs-600dpi-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/reliable-ai-agents-cover-outputs-600dpi.zip
+            ${{ runner.temp }}/reliable-ai-agents-cover-outputs-600dpi.zip.sha256
+            ${{ runner.temp }}/cover-output-manifest.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
