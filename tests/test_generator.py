@@ -92,30 +92,35 @@ class CoverGeometryTests(unittest.TestCase):
 
     def test_leanpub_exports_are_front_only_and_keep_two_valid_aspects(self):
         from PIL import Image
-        front = Image.new("RGB", (850, 1100), (12, 34, 56))
-        native, standard = gen.build_leanpub_images(front, (12, 34, 56))
-        self.assertEqual(native.size, (1800, 2329))
-        self.assertEqual(standard.size, (1800, 2700))
-        self.assertEqual(standard.getpixel((0, 0)), (12, 34, 56))
-        top_pad = (2700 - 2329) // 2
-        self.assertEqual(standard.getpixel((900, top_pad + 100)), (12, 34, 56))
-        native.close(); standard.close(); front.close()
+        front = Image.new("RGB", (5100, 6600), (12, 34, 56))
+        native, padded, upload = gen.build_leanpub_images(front, (90, 80, 70))
+        self.assertEqual(native.size, (5100, 6600))
+        self.assertEqual(padded.size, (5100, 7650))
+        self.assertEqual(upload.size, (1800, 2700))
+        self.assertEqual(padded.getpixel((2550, 0)), (90, 80, 70))
+        top_pad = (7650 - 6600) // 2
+        self.assertEqual(padded.getpixel((2550, top_pad + 100)), (12, 34, 56))
+        native.close(); padded.close(); upload.close(); front.close()
 
     def test_leanpub_direct_export_uses_logo_free_paths(self):
         from tempfile import TemporaryDirectory
         from PIL import Image
-        dpi = 240
+        dpi = 600
+        layout = gen.Layout(dpi)
         source = Image.new("RGB", (round(gen.PAGE_W_IN*dpi), round(gen.PAGE_H_IN*dpi)), (18,31,45))
         with TemporaryDirectory() as temp:
-            native_path, standard_path = gen.save_leanpub_exports(
+            native_path, padded_path, upload_path = gen.save_leanpub_exports(
                 source, Path(temp), "circuit", gen.PALETTES["midnight-circuit"], source_dpi=dpi
             )
             self.assertIn("LEANPUB/circuit/midnight-circuit", str(native_path))
-            self.assertTrue(native_path.is_file() and standard_path.is_file())
+            self.assertTrue(native_path.is_file() and padded_path.is_file() and upload_path.is_file())
             with Image.open(native_path) as native:
-                self.assertEqual(native.size, (1800,2329))
-            with Image.open(standard_path) as standard:
-                self.assertEqual(standard.size, (1800,2700))
+                self.assertEqual(native.size, (5100,6600))
+                self.assertAlmostEqual(native.info["dpi"][0], 600, delta=1)
+            with Image.open(padded_path) as padded:
+                self.assertEqual(padded.size, (5100,7650))
+            with Image.open(upload_path) as upload:
+                self.assertEqual(upload.size, (1800,2700))
         source.close()
 
     def test_all_active_designs_render_without_logo(self):

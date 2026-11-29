@@ -84,7 +84,11 @@ jobs:
             size=$(stat -c '%s' "$FONT_DIR/$file")
             test "$size" -gt 50000
           done
-          echo "Poppins font bundle downloaded from google/fonts commit ${POPPINS_COMMIT}."
+          for file in Poppins-Regular.ttf Poppins-Bold.ttf Poppins-Italic.ttf Poppins-SemiBold.ttf; do
+            python -c 'from PIL import ImageFont; import sys; ImageFont.truetype(sys.argv[1], 32)' "$FONT_DIR/$file"
+          done
+          test -s "$FONT_DIR/OFL.txt"
+          echo "Poppins font bundle downloaded and all four faces parsed successfully from google/fonts commit ${POPPINS_COMMIT}."
 
       - name: Generate all 39 full-wrap designs at 600 DPI
         run: >-

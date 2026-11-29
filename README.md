@@ -106,3 +106,8 @@ python scripts/package_ci_output.py --root . --archive ../reliable-ai-agents-cov
 ```
 
 The KDP raster is lossless RGB PNG at 11,219 × 6,750 pixels with 600-DPI metadata. The PDF has an exact 18.698 × 11.250 inch page box. These are raster-based full-wrap designs; the PDF preserves the exact physical page size but the text/artwork is not vector content.
+
+
+### Leanpub high-resolution masters
+
+For each design and palette, the 600-DPI production build writes three front-only files under `OUTPUT/LEANPUB`: a native 5100x6600 PNG (8.5x11 in at 600 PPI), a padded 5100x7650 PNG (2:3 at 600 PPI), and an 1800x2700 JPEG for Leanpub's Upload writing mode. The PNG masters are lossless; the smaller JPEG is derived from the padded master.

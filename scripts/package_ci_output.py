@@ -30,8 +30,9 @@ from src.generate_cover import (  # noqa: E402
 )
 
 PRINT_DPI = 600
-LEANPUB_NATIVE_SIZE = (1800, 2329)
-LEANPUB_STANDARD_SIZE = (1800, 2700)
+LEANPUB_NATIVE_SIZE = (5100, 6600)
+LEANPUB_MASTER_2X3_SIZE = (5100, 7650)
+LEANPUB_UPLOAD_SIZE = (1800, 2700)
 
 
 def sha256_file(path: Path) -> str:
@@ -110,25 +111,28 @@ def gather_and_validate(output_root: Path) -> list[tuple[Path, str]]:
             kdp_pdf_count += 1
 
             lean_variant = leanpub_dir / design / palette
-            native = lean_variant / f"{stem}-front-1800w-native-ratio.jpg"
-            standard = lean_variant / f"{stem}-leanpub-1800x2700.jpg"
-            if not native.is_file() or not standard.is_file():
-                raise FileNotFoundError(f"Missing Leanpub JPEGs for {design}/{palette}")
-            check_jpeg(native, LEANPUB_NATIVE_SIZE)
-            check_jpeg(standard, LEANPUB_STANDARD_SIZE)
+            native = lean_variant / f"{stem}-front-native-5100x6600-600ppi.png"
+            master_2x3 = lean_variant / f"{stem}-front-2x3-master-5100x7650-600ppi.png"
+            upload = lean_variant / f"{stem}-leanpub-upload-1800x2700.jpg"
+            if not native.is_file() or not master_2x3.is_file() or not upload.is_file():
+                raise FileNotFoundError(f"Missing Leanpub native/2:3/upload files for {design}/{palette}")
+            check_png(native, LEANPUB_NATIVE_SIZE)
+            check_png(master_2x3, LEANPUB_MASTER_2X3_SIZE)
+            check_jpeg(upload, LEANPUB_UPLOAD_SIZE)
             files.extend(
                 (
                     (native, native.relative_to(output_dir).as_posix()),
-                    (standard, standard.relative_to(output_dir).as_posix()),
+                    (master_2x3, master_2x3.relative_to(output_dir).as_posix()),
+                    (upload, upload.relative_to(output_dir).as_posix()),
                 )
             )
-            leanpub_count += 2
+            leanpub_count += 3
 
     expected_variants = len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS)
     if (kdp_png_count, kdp_pdf_count, leanpub_count) != (
         expected_variants,
         expected_variants,
-        expected_variants * 2,
+        expected_variants * 3,
     ):
         raise ValueError("Production output count does not match the active design/palette matrix")
     return files
@@ -165,7 +169,9 @@ def package_output(output_root: Path, archive_path: Path, manifest_path: Path | 
             "palettes": list(PRODUCTION_PALETTE_SLUGS),
             "kdp_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
             "kdp_pdf_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
-            "leanpub_jpeg_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS) * 2,
+            "leanpub_native_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
+            "leanpub_2x3_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
+            "leanpub_upload_jpeg_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
             "logo": "none",
             "preview_files_in_archive": False,
             "files": manifest_items,

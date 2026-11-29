@@ -635,14 +635,15 @@ def draw_background(img: Image.Image, design: str, p: Palette, layout: Layout, f
 
 
 
-def build_leanpub_images(front: Image.Image, background: RGB) -> tuple[Image.Image, Image.Image]:
-    """Return native 8.5:11 front art and a padded 1800x2700 Leanpub upload image."""
-    target_w=1800
-    target_h=round(target_w*TRIM_H_IN/TRIM_W_IN)
-    native=front.resize((target_w,target_h),Image.Resampling.LANCZOS)
-    standard=Image.new("RGB",(1800,2700),background)
-    standard.paste(native,(0,(2700-target_h)//2))
-    return native,standard
+def build_leanpub_images(front: Image.Image, background: RGB) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """Return native 600-PPI PNG master, padded 2:3 600-PPI master, and upload JPEG source."""
+    if front.size != (5100, 6600):
+        raise ValueError(f"Expected exact 8.5x11-inch front at 600 PPI (5100x6600), got {front.size}")
+    native = front.copy()
+    padded = Image.new("RGB", (5100, 7650), background)
+    padded.paste(native, (0, (7650 - 6600) // 2))
+    upload = padded.resize((1800, 2700), Image.Resampling.LANCZOS)
+    return native, padded, upload
 
 
 def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
@@ -873,22 +874,24 @@ def create_contact_sheet(files: list[tuple[str, str, Path]], out: Path, cols: in
 
 def save_leanpub_exports(
     img: Image.Image, root: Path, design: str, palette: Palette, source_dpi: int = 600
-) -> tuple[Path, Path]:
-    """Write two front-only Leanpub JPEGs. No logo, back, spine, or bleed."""
-    if img.width != round(PAGE_W_IN * source_dpi) or img.height != round(PAGE_H_IN * source_dpi):
-        raise ValueError(f"Leanpub source image must match the supplied {source_dpi}-DPI full-wrap geometry")
+) -> tuple[Path, Path, Path]:
+    """Write lossless native/padded 600-PPI masters plus the 1800x2700 upload JPEG."""
+    if source_dpi != 600 or img.width != round(PAGE_W_IN * source_dpi) or img.height != round(PAGE_H_IN * source_dpi):
+        raise ValueError("Leanpub master export requires the exact 600-DPI full-wrap source")
     layout = Layout(source_dpi)
     front = img.crop((layout.front_x0, layout.bleed, layout.front_x1, layout.canvas_h-layout.bleed))
-    native, standard = build_leanpub_images(front, palette.background)
+    native, padded, upload = build_leanpub_images(front, palette.background)
     out = root / "OUTPUT" / "LEANPUB" / design / palette.slug
     out.mkdir(parents=True, exist_ok=True)
     stem = f"reliable-ai-agents-{design}-{palette.slug}"
-    native_path = out / f"{stem}-front-1800w-native-ratio.jpg"
-    native.save(native_path, format="JPEG", quality=95, optimize=True, progressive=True, dpi=(300,300))
-    standard_path = out / f"{stem}-leanpub-1800x2700.jpg"
-    standard.save(standard_path, format="JPEG", quality=95, optimize=True, progressive=True, dpi=(300,300))
-    standard.close(); native.close(); front.close()
-    return native_path, standard_path
+    native_path = out / f"{stem}-front-native-5100x6600-600ppi.png"
+    padded_path = out / f"{stem}-front-2x3-master-5100x7650-600ppi.png"
+    upload_path = out / f"{stem}-leanpub-upload-1800x2700.jpg"
+    native.save(native_path, format="PNG", dpi=(600,600), optimize=False, compress_level=1)
+    padded.save(padded_path, format="PNG", dpi=(600,600), optimize=False, compress_level=1)
+    upload.save(upload_path, format="JPEG", quality=95, optimize=True, progressive=True, dpi=(300,300))
+    native.close(); padded.close(); upload.close(); front.close()
+    return native_path, padded_path, upload_path
 
 def save_print_export(
     img: Image.Image, root: Path, design: str, palette: Palette
@@ -932,8 +935,9 @@ def generate_matrix(
             leanpub_dir = root / "OUTPUT" / "LEANPUB" / design / palette_slug
             leanpub_stem = f"reliable-ai-agents-{design}-{palette_slug}"
             leanpub_expected = (
-                leanpub_dir / f"{leanpub_stem}-front-1800w-native-ratio.jpg",
-                leanpub_dir / f"{leanpub_stem}-leanpub-1800x2700.jpg",
+                leanpub_dir / f"{leanpub_stem}-front-native-5100x6600-600ppi.png",
+                leanpub_dir / f"{leanpub_stem}-front-2x3-master-5100x7650-600ppi.png",
+                leanpub_dir / f"{leanpub_stem}-leanpub-upload-1800x2700.jpg",
             )
             if leanpub_only and all(path.is_file() and path.stat().st_size > 0 for path in leanpub_expected):
                 print(f"SKIP existing Leanpub exports: {design}/{palette_slug}")
@@ -947,8 +951,8 @@ def generate_matrix(
 
             image = draw_cover(fonts, palette, design)
             if leanpub_only:
-                native_path, standard_path = save_leanpub_exports(image, root, design, palette, source_dpi=dpi)
-                outputs.extend((native_path, standard_path))
+                native_path, padded_path, upload_path = save_leanpub_exports(image, root, design, palette, source_dpi=dpi)
+                outputs.extend((native_path, padded_path, upload_path))
                 image.close()
                 continue
             if print_export:
