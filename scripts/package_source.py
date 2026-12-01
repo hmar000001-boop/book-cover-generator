@@ -29,7 +29,7 @@ def source_files(root: Path) -> list[Path]:
                 continue
             files.append(path)
 
-    for name in ("README.md", "CHANGELOG-2026-11-29.md", "THIRD_PARTY_NOTICES.md", "requirements.txt", ".gitignore"):
+    for name in ("README.md", "CHANGELOG-2026-11-29.md", "CHANGELOG-2026-12-01.md", "THIRD_PARTY_NOTICES.md", "requirements.txt", ".gitignore"):
         path = root / name
         if path.is_file():
             files.append(path)

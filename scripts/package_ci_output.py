@@ -20,12 +20,10 @@ from pypdf import PdfReader
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 from src.generate_cover import (  # noqa: E402
+    COVER_FORMATS,
     DESIGNS,
-    PAGE_H_IN,
-    PAGE_W_IN,
+    FORMAT_SLUGS,
     PRODUCTION_PALETTE_SLUGS,
-    TRIM_H_IN,
-    TRIM_W_IN,
     Layout,
 )
 
@@ -33,6 +31,7 @@ PRINT_DPI = 600
 LEANPUB_NATIVE_SIZE = (5100, 6600)
 LEANPUB_MASTER_2X3_SIZE = (5100, 7650)
 LEANPUB_UPLOAD_SIZE = (1800, 2700)
+
 
 
 def sha256_file(path: Path) -> str:
@@ -57,15 +56,15 @@ def check_png(path: Path, expected_size: tuple[int, int]) -> None:
         image.verify()
 
 
-def check_pdf(path: Path) -> None:
+def check_pdf(path: Path, expected_width_in: float, expected_height_in: float) -> None:
     reader = PdfReader(str(path), strict=True)
     if len(reader.pages) != 1:
         raise ValueError(f"{path}: expected exactly one page, got {len(reader.pages)}")
     page = reader.pages[0]
     actual_w = float(page.mediabox.width)
     actual_h = float(page.mediabox.height)
-    expected_w = PAGE_W_IN * 72.0
-    expected_h = PAGE_H_IN * 72.0
+    expected_w = expected_width_in * 72.0
+    expected_h = expected_height_in * 72.0
     if abs(actual_w - expected_w) > 0.02 or abs(actual_h - expected_h) > 0.02:
         raise ValueError(
             f"{path}: expected {expected_w:.3f} x {expected_h:.3f} pt, "
@@ -89,27 +88,33 @@ def gather_and_validate(output_root: Path) -> list[tuple[Path, str]]:
     if not kdp_dir.is_dir() or not leanpub_dir.is_dir():
         raise FileNotFoundError("Expected OUTPUT/KDP and OUTPUT/LEANPUB from --print-candidates")
 
-    layout = Layout(PRINT_DPI)
-    expected_png_size = (layout.canvas_w, layout.canvas_h)
     files: list[tuple[Path, str]] = []
     kdp_png_count = 0
     kdp_pdf_count = 0
     leanpub_count = 0
 
+    for binding in FORMAT_SLUGS:
+        spec = COVER_FORMATS[binding]
+        layout = Layout(PRINT_DPI, binding)
+        expected_png_size = (layout.canvas_w, layout.canvas_h)
+        for design in DESIGNS:
+            for palette in PRODUCTION_PALETTE_SLUGS:
+                stem = f"reliable-ai-agents-{binding}-{design}-{palette}"
+                kdp_variant = kdp_dir / binding / design / palette
+                png = kdp_variant / f"{stem}.png"
+                pdf = kdp_variant / f"{stem}.pdf"
+                if not png.is_file() or not pdf.is_file():
+                    raise FileNotFoundError(f"Missing KDP PNG/PDF for {binding}/{design}/{palette}")
+                check_png(png, expected_png_size)
+                check_pdf(pdf, expected_width_in=spec.page_w_in, expected_height_in=spec.page_h_in)
+                files.extend(((png, png.relative_to(output_dir).as_posix()), (pdf, pdf.relative_to(output_dir).as_posix())))
+                kdp_png_count += 1
+                kdp_pdf_count += 1
+
+    # Leanpub receives the 8.5 x 11 in front-only paperback crop, once per palette.
     for design in DESIGNS:
         for palette in PRODUCTION_PALETTE_SLUGS:
             stem = f"reliable-ai-agents-{design}-{palette}"
-            kdp_variant = kdp_dir / design / palette
-            png = kdp_variant / f"{stem}.png"
-            pdf = kdp_variant / f"{stem}.pdf"
-            if not png.is_file() or not pdf.is_file():
-                raise FileNotFoundError(f"Missing KDP PNG/PDF for {design}/{palette}")
-            check_png(png, expected_png_size)
-            check_pdf(pdf)
-            files.extend(((png, png.relative_to(output_dir).as_posix()), (pdf, pdf.relative_to(output_dir).as_posix())))
-            kdp_png_count += 1
-            kdp_pdf_count += 1
-
             lean_variant = leanpub_dir / design / palette
             native = lean_variant / f"{stem}-front-native-5100x6600-600ppi.png"
             master_2x3 = lean_variant / f"{stem}-front-2x3-master-5100x7650-600ppi.png"
@@ -128,13 +133,10 @@ def gather_and_validate(output_root: Path) -> list[tuple[Path, str]]:
             )
             leanpub_count += 3
 
-    expected_variants = len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS)
-    if (kdp_png_count, kdp_pdf_count, leanpub_count) != (
-        expected_variants,
-        expected_variants,
-        expected_variants * 3,
-    ):
-        raise ValueError("Production output count does not match the active design/palette matrix")
+    expected_kdp = len(FORMAT_SLUGS) * len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS)
+    expected_leanpub = len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS) * 3
+    if (kdp_png_count, kdp_pdf_count, leanpub_count) != (expected_kdp, expected_kdp, expected_leanpub):
+        raise ValueError("Production output count does not match the active binding/design/palette matrix")
     return files
 
 
@@ -160,18 +162,23 @@ def package_output(output_root: Path, archive_path: Path, manifest_path: Path | 
         manifest = {
             "title": "Reliable AI Agents: Architecture and Implementation",
             "dpi": PRINT_DPI,
-            "pdf_page_inches": [PAGE_W_IN, PAGE_H_IN],
-            "png_pixels": [Layout(PRINT_DPI).canvas_w, Layout(PRINT_DPI).canvas_h],
-            "trim_inches": [TRIM_W_IN, TRIM_H_IN],
-            "spine_inches": 1.448,
-            "bleed_inches": 0.125,
+            "bindings": {
+                binding: {
+                    "trim_inches": [COVER_FORMATS[binding].trim_w_in, COVER_FORMATS[binding].trim_h_in],
+                    "spine_inches": COVER_FORMATS[binding].spine_w_in,
+                    "full_wrap_inches": [COVER_FORMATS[binding].page_w_in, COVER_FORMATS[binding].page_h_in],
+                    "png_pixels": [Layout(PRINT_DPI, binding).canvas_w, Layout(PRINT_DPI, binding).canvas_h],
+                }
+                for binding in FORMAT_SLUGS
+            },
             "designs": list(DESIGNS),
             "palettes": list(PRODUCTION_PALETTE_SLUGS),
-            "kdp_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
-            "kdp_pdf_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
+            "kdp_png_count": len(FORMAT_SLUGS) * len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
+            "kdp_pdf_count": len(FORMAT_SLUGS) * len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
             "leanpub_native_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
             "leanpub_2x3_png_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
             "leanpub_upload_jpeg_count": len(DESIGNS) * len(PRODUCTION_PALETTE_SLUGS),
+            "barcode_artwork": "none; barcode zone kept clear",
             "logo": "none",
             "preview_files_in_archive": False,
             "files": manifest_items,
@@ -207,7 +214,8 @@ def main() -> int:
             f"{manifest['kdp_png_count']} KDP PNGs, "
             f"{manifest['kdp_pdf_count']} KDP PDFs, "
             f"{manifest['leanpub_upload_jpeg_count']} Leanpub JPEGs; "
-            f"{manifest['dpi']} DPI; {manifest['png_pixels'][0]}x{manifest['png_pixels'][1]} pixels."
+            f"{manifest['dpi']} DPI; {len(FORMAT_SLUGS)} bindings; "
+            f"{len(DESIGNS)} design; {len(PRODUCTION_PALETTE_SLUGS)} palettes."
         )
         print(f"Archive: {args.archive} ({args.archive.stat().st_size / (1024 * 1024):.2f} MiB)")
         return 0

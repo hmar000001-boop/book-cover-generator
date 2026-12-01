@@ -37,7 +37,7 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
-      - name: Render every design and palette at proof resolution
+      - name: Render both bindings and all three selected palettes at proof resolution
         run: >-
           python src/generate_cover.py
           --root "$RUNNER_TEMP/cover-proof"
@@ -45,7 +45,7 @@ jobs:
           --proof-matrix
 
   production-outputs:
-    name: Generate 600-DPI KDP and Leanpub outputs
+    name: Generate hardcover and paperback KDP outputs
     needs: verify
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -90,7 +90,7 @@ jobs:
           test -s "$FONT_DIR/OFL.txt"
           echo "Poppins font bundle downloaded and all four faces parsed successfully from google/fonts commit ${POPPINS_COMMIT}."
 
-      - name: Generate all 39 full-wrap designs at 600 DPI
+      - name: Generate all 6 binding/colorway full-wrap covers at 600 DPI
         run: >-
           python src/generate_cover.py
           --root "$RUNNER_TEMP/cover-build"
@@ -107,7 +107,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/reliable-ai-agents-cover-outputs-600dpi.zip" \
             > "$RUNNER_TEMP/reliable-ai-agents-cover-outputs-600dpi.zip.sha256"
 
-      - name: Upload high-definition covers
+      - name: Upload high-definition hardcover and paperback covers
         uses: actions/upload-artifact@v4
         with:
           name: reliable-ai-agents-cover-outputs-600dpi-${{ github.sha }}

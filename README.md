@@ -1,113 +1,108 @@
-# Reliable AI Agents — Logo-Free KDP + Leanpub Cover Generator
+# Reliable AI Agents — Hardcover and Paperback Cover Generator
 
-This version removes the permanent prickly-pear logo completely from all cover artwork and generated outputs. The author's name remains as cover typography. There are no logo-placement variants and no logo asset dependencies.
+This project generates full-wrap KDP covers for both editions of *Reliable AI Agents: Architecture and Implementation*. It retains one background treatment and three coordinated colorways only:
 
-## Background designs
+- **Design:** Circuit
+- **Colorways:** Olive & Parchment, Midnight, and Terracotta & Ink
 
-- `circuit`: the established circuit-trace pattern, unchanged in character.
-- `encoded-data`: binary/hexadecimal typographic treatment. The large front `01` and back `10` marks are measured and drawn wholly inside their trim-safe panel rectangles. Supporting data columns are inset so no digits are clipped by panel edges or bleed.
-- `precision-material`: restrained brushed/machined surface.
+All covers are logo-free. The author credit remains text-only as `HAYTHEM ABER`.
 
-## Palettes
+## Print specifications
 
-Thirteen coordinated palettes are supported:
+The generator uses the measurements supplied for the 530-page editions. PDF page boxes preserve the stated overall dimensions; PNG pixel sizes are rounded to whole pixels at 600 DPI.
 
-- Existing eight: Midnight Circuit, Arctic Mint, Royal Voltage, Emerald Forge, Graphite Azure, Plum Orchid, Atlantic Coral, Forest Copper.
-- Five additional non-blue choices: Oxblood & Ivory, Terracotta & Ink, Aubergine & Gold, Ochre & Ink, Olive & Parchment.
+| Specification | Hardcover | Paperback |
+|---|---:|---:|
+| Interior | Premium Color, white paper | Black & White, white paper |
+| Trim | 8.25 × 11 in | 8.5 × 11 in |
+| Spine | 1.433 in | 1.194 in |
+| Full-wrap PDF | 19.508 × 12.417 in | 18.444 × 11.250 in |
+| 600-DPI PNG | 11,705 × 7,450 px | 11,066 × 6,750 px |
+| Barcode area | 2.000 × 1.200 in | 2.000 × 1.200 in |
 
-The pattern and colour system are independent. Every palette updates the front, back, spine, type, badge, separators and background details together. Key text/background pairs are contrast-checked at 4.5:1 or greater.
+### Hardcover layout
 
-## Geometry
+The hardcover is a case-laminate cover, not a paperback-style bleed layout. The file includes a 15 mm outer wrap on all sides, boards 5 mm wider and 6 mm taller than the trim, and the supplied 1.433 in spine. Important text stays at least 16 mm inside the book edge and outside the 10 mm hinge region next to the spine. The lower-right back-cover barcode area is left clear; no barcode artwork is embedded.
 
-The physical KDP wrap remains exactly as provided:
+### Paperback layout
 
-- Front and back trim: 8.5 × 11 in each.
-- Spine: 1.448 in.
-- Outer bleed: 0.125 in.
-- Full PDF page: 18.698 × 11.250 in.
-- At 600 DPI: 11,219 × 6,750 px (whole-pixel rounding); PDF physical dimensions remain exact.
-- Barcode artwork is not included.
+The paperback uses 0.125 in bleed on the top, bottom, and outside edges, with the supplied 1.194 in spine. The lower-right back-cover area is kept clear for the 2 × 1.2 in barcode. No barcode artwork is embedded.
 
-## Install and tests
+These are single-page full-wrap PDFs, with a lossless 600-DPI RGB PNG master for each option. Review the files in KDP's Print Previewer before publishing.
+
+## Install and test
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-## Commands
+## Generate previews
 
-Preview all 3 designs × all 13 palettes at 120 DPI:
+Preview both bindings across the three colorways at 120 DPI:
 
 ```bash
 python src/generate_cover.py --dpi 120 --proof-matrix
 ```
 
-Generate every front-only Leanpub file at 240 DPI (no back, spine or bleed):
+Preview one binding only:
 
 ```bash
-python src/generate_cover.py --dpi 240 --leanpub-candidates
+python src/generate_cover.py --dpi 120 --proof-matrix --binding hardcover
+python src/generate_cover.py --dpi 120 --proof-matrix --binding paperback
 ```
 
-Generate all 39 KDP full wraps at 600 DPI, plus paired Leanpub exports:
+Previews are written under `previews/<binding>/circuit/<palette>/`. Each variant includes a full-wrap review image and separate front/back face crops. A three-colorway comparison sheet is written for each binding under `previews/galleries/`.
+
+## Generate print files
+
+Generate all six KDP choices (two bindings × three colorways) at 600 DPI:
 
 ```bash
 python src/generate_cover.py --dpi 600 --print-candidates
+python scripts/package_ci_output.py --root . --archive ../reliable-ai-agents-cover-outputs-600dpi.zip
 ```
 
-Generate one selected KDP design/palette:
+Generate a single KDP cover:
 
 ```bash
-python src/generate_cover.py --dpi 600 --print-export --design encoded-data --palette terracotta-ink
+python src/generate_cover.py --dpi 600 --print-export \
+  --binding hardcover --design circuit --palette olive-parchment
+```
+
+The paperback production run also creates front-only Leanpub outputs for each active colorway. Generate those separately at 600 DPI with:
+
+```bash
+python src/generate_cover.py --dpi 600 --leanpub-candidates
 ```
 
 ## Output organisation
 
-- `previews/<design>/<palette>/`: complete spread, front and back review images.
-- `previews/galleries/`: comparison sheets.
-- `OUTPUT/LEANPUB/<design>/<palette>/`: front-only native-ratio (1800 × 2329) and 2:3 (1800 × 2700) JPEGs.
-- `OUTPUT/KDP/<design>/<palette>/`: 600-DPI lossless PNG, exact-size single-page PDF, preview JPEG.
+- `OUTPUT/KDP/<binding>/circuit/<palette>/`: 600-DPI PNG, exact-size single-page PDF, and review JPEG.
+- `OUTPUT/LEANPUB/circuit/<palette>/`: paperback front-only native 5100 × 6600 PNG, padded 5100 × 7650 PNG, and 1800 × 2700 JPEG.
+- `previews/`: review images and comparison sheets; never included in the production ZIP.
 
-Leanpub image dimensions are theme-dependent; check your Leanpub book's Book Cover settings before upload. The 1800 × 2700 image is available as the padded 2:3 version.
+The production ZIP contains only KDP PNG/PDF files, Leanpub front files, `manifest.json`, and `SHA256SUMS.txt`. It excludes previews and the `OUTPUT/` directory wrapper.
 
 ## Typography
 
-Poppins is the intended family. Poppins TTF files were not present in this environment, so local renderings use the declared DejaVu Sans fallback. Supply the original Regular, Bold, Italic and SemiBold Poppins TTF files with `--font-dir` for typography-exact output.
+Poppins is the intended family. The production GitHub Actions workflow downloads the four pinned static Poppins TTF files for rendering. For a local production build, supply Regular, Bold, Italic, and SemiBold Poppins TTF files with `--font-dir`. If they are not supplied, local previews use the declared DejaVu Sans fallback and print a notice.
 
-## GitHub Actions CI and production artifacts
+## GitHub Actions
 
-The repository includes `.github/workflows/cover-production.yml`.
+The workflow runs the unit tests and renders the six-option proof matrix on pushes and pull requests. A push to `main` or a manual **Actions → Cover Generator CI → Run workflow** also:
 
-- Pull requests and pushes to `main` install the pinned-compatible Python dependencies, run all unit tests, and render the complete design/palette proof matrix at 120 DPI into the runner's temporary directory.
-- A push to `main` and a manual **Actions → Cover Generator CI → Run workflow** both run the production build for all 3 active designs × 13 palettes at **600 DPI**.
-- Production builds download the four Poppins static TTFs and their upstream SIL Open Font License from a pinned Google Fonts repository commit. The font files are downloaded only in the runner; they are not included in the source ZIP.
-- Before upload, `scripts/package_ci_output.py` validates all 39 lossless PNGs, all 39 exact-size single-page PDFs and all 78 Leanpub JPEGs. It verifies pixel dimensions, DPI metadata, PDF MediaBoxes, output counts and ZIP integrity.
-- The uploaded workflow artifact is a ZIP containing only `KDP/`, `LEANPUB/`, `manifest.json` and `SHA256SUMS.txt`. It excludes previews and excludes an `OUTPUT/` directory wrapper.
+1. Downloads the pinned Poppins font files and license into the runner.
+2. Generates all six KDP full-wrap designs at 600 DPI plus the three paperback Leanpub variants.
+3. Validates image pixel sizes, DPI metadata, PDF page boxes, expected output counts, and ZIP integrity.
+4. Uploads the production ZIP, checksum, and manifest as a workflow artifact.
 
-The workflow artifact is the production output. It is not committed back into the source repository.
+Generated covers and font files are not committed to the source repository.
 
 ## Source-only ZIP
 
-To create a source archive for upload to GitHub, with only code, tests, documentation, requirements and CI configuration:
+To create a source archive for GitHub upload, without generated artwork:
 
 ```bash
 python scripts/package_source.py --archive ../reliable-ai-agents-cover-generator-source.zip
 ```
-
-The packager has an explicit source-file allowlist and rejects generated `OUTPUT/`, `previews/`, Python caches, images, PDFs and nested ZIPs. The project `.gitignore` also excludes generated art and local caches.
-
-## Local production run
-
-Install the requirements, obtain the four Poppins TTF files plus the upstream `OFL.txt`, then run:
-
-```bash
-python src/generate_cover.py --dpi 600 --font-dir /path/to/poppins --print-candidates
-python scripts/package_ci_output.py --root . --archive ../reliable-ai-agents-cover-outputs-600dpi.zip
-```
-
-The KDP raster is lossless RGB PNG at 11,219 × 6,750 pixels with 600-DPI metadata. The PDF has an exact 18.698 × 11.250 inch page box. These are raster-based full-wrap designs; the PDF preserves the exact physical page size but the text/artwork is not vector content.
-
-
-### Leanpub high-resolution masters
-
-For each design and palette, the 600-DPI production build writes three front-only files under `OUTPUT/LEANPUB`: a native 5100x6600 PNG (8.5x11 in at 600 PPI), a padded 5100x7650 PNG (2:3 at 600 PPI), and an 1800x2700 JPEG for Leanpub's Upload writing mode. The PNG masters are lossless; the smaller JPEG is derived from the padded master.

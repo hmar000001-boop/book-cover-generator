@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Reliable AI Agents — cover concept generator.
+"""Reliable AI Agents — hardcover and paperback KDP cover generator.
 
-Faithful design-proof implementation of the user's supplied stable script:
-- identical KDP inch geometry and print text
-- identical front title hierarchy, spine wording/placement, and back-cover copy
-- the original eight production palettes, all exported for each active design
-- three active background directions (the minimalist option has been removed)
-- no author-logo artwork on any cover; author name remains text-only
-- five additional non-blue palettes alongside the original eight
-- front-only Leanpub exports in both native 8.5:11 ratio and 1800x2700 upload format
+Active artwork: Circuit only.
+Active colorways: Olive & Parchment, Midnight, and Terracotta & Ink.
+Both print bindings use the author's supplied 530-page measurements.
 
-Use --dpi 120 --proof-matrix for comparison previews across all 13 palettes.
-Use --dpi 240 --leanpub-candidates for front-only Leanpub options.
-Use --dpi 600 --print-candidates for full-wrap print outputs. All variants are logo-free.
-Poppins may be supplied with
---font-dir; otherwise the declared system fallback is used and disclosed.
+Use --dpi 120 --proof-matrix for both six-option review matrices.
+Use --dpi 600 --print-candidates for all six full-wrap KDP exports.
+Use --dpi 600 --leanpub-candidates for the paperback front-only Leanpub files.
+Poppins may be supplied with --font-dir; otherwise the declared fallback is used.
 """
 from __future__ import annotations
 
@@ -29,40 +23,102 @@ from typing import Iterable
 from PIL import Image, ImageDraw, ImageFont
 
 # ---------------------------------------------------------------------------
-# PRINT SPECIFICATION — preserved from the user's stable script
+# PRINT SPECIFICATIONS — user-supplied KDP measurements
 # ---------------------------------------------------------------------------
-TRIM_W_IN = 8.5
-TRIM_H_IN = 11.0
-SPINE_W_IN = 1.448
-BLEED_IN = 0.125
-PAGE_W_IN = 18.698
-PAGE_H_IN = 11.250
+MM_PER_IN = 25.4
 REFERENCE_DPI = 600
+
+
+@dataclass(frozen=True)
+class CoverFormat:
+    slug: str
+    label: str
+    trim_w_in: float
+    trim_h_in: float
+    spine_w_in: float
+    page_w_in: float
+    page_h_in: float
+    wrap_x_in: float
+    wrap_y_in: float
+    board_extra_w_in: float
+    board_extra_h_in: float
+    safe_margin_in: float
+    hinge_in: float
+    barcode_w_in: float = 2.0
+    barcode_h_in: float = 1.2
+
+
+COVER_FORMATS: dict[str, CoverFormat] = {
+    "hardcover": CoverFormat(
+        slug="hardcover",
+        label="Hardcover",
+        trim_w_in=8.25,
+        trim_h_in=11.0,
+        spine_w_in=1.433,
+        page_w_in=19.508,
+        page_h_in=12.417,
+        wrap_x_in=15.0 / MM_PER_IN,
+        wrap_y_in=15.0 / MM_PER_IN,
+        board_extra_w_in=5.0 / MM_PER_IN,
+        board_extra_h_in=6.0 / MM_PER_IN,
+        safe_margin_in=16.0 / MM_PER_IN,
+        hinge_in=10.0 / MM_PER_IN,
+    ),
+    "paperback": CoverFormat(
+        slug="paperback",
+        label="Paperback",
+        trim_w_in=8.5,
+        trim_h_in=11.0,
+        spine_w_in=1.194,
+        page_w_in=18.444,
+        page_h_in=11.250,
+        wrap_x_in=0.125,
+        wrap_y_in=0.125,
+        board_extra_w_in=0.0,
+        board_extra_h_in=0.0,
+        safe_margin_in=0.125,
+        hinge_in=0.0,
+    ),
+}
+FORMAT_SLUGS = ("hardcover", "paperback")
+DEFAULT_FORMAT = "paperback"
 
 
 @dataclass(frozen=True)
 class Layout:
     dpi: int
+    binding: str = DEFAULT_FORMAT
+
+    @property
+    def spec(self) -> CoverFormat:
+        try:
+            return COVER_FORMATS[self.binding]
+        except KeyError as exc:
+            raise ValueError(f"Unknown binding format: {self.binding}") from exc
+
+    def px(self, value_in: float) -> int:
+        return round(value_in * self.dpi)
 
     @property
     def canvas_w(self) -> int:
-        return round(PAGE_W_IN * self.dpi)
+        return self.px(self.spec.page_w_in)
 
     @property
     def canvas_h(self) -> int:
-        return round(PAGE_H_IN * self.dpi)
+        return self.px(self.spec.page_h_in)
 
     @property
     def bleed(self) -> int:
-        return round(BLEED_IN * self.dpi)
+        # Kept as a compatibility name for the outside wrap/bleed offset.
+        return self.px(self.spec.wrap_y_in)
 
     @property
     def back_x0(self) -> int:
-        return self.bleed
+        return self.px(self.spec.wrap_x_in)
 
     @property
     def back_x1(self) -> int:
-        return round((BLEED_IN + TRIM_W_IN) * self.dpi)
+        return self.px(self.spec.wrap_x_in + self.spec.trim_w_in + self.spec.board_extra_w_in)
 
     @property
     def spine_x0(self) -> int:
@@ -70,7 +126,10 @@ class Layout:
 
     @property
     def spine_x1(self) -> int:
-        return round((BLEED_IN + TRIM_W_IN + SPINE_W_IN) * self.dpi)
+        return self.px(
+            self.spec.wrap_x_in + self.spec.trim_w_in
+            + self.spec.board_extra_w_in + self.spec.spine_w_in
+        )
 
     @property
     def front_x0(self) -> int:
@@ -78,15 +137,10 @@ class Layout:
 
     @property
     def front_x1(self) -> int:
-        return self.canvas_w - self.bleed
-
-    @property
-    def spine_center(self) -> int:
-        return (self.spine_x0 + self.spine_x1) // 2
-
-    @property
-    def front_center(self) -> int:
-        return (self.front_x0 + self.front_x1) // 2
+        return self.px(
+            self.spec.wrap_x_in + 2 * (self.spec.trim_w_in + self.spec.board_extra_w_in)
+            + self.spec.spine_w_in
+        )
 
     @property
     def back_width_px(self) -> int:
@@ -100,6 +154,106 @@ class Layout:
     def front_width_px(self) -> int:
         return self.front_x1 - self.front_x0
 
+    @property
+    def spine_center(self) -> int:
+        return (self.spine_x0 + self.spine_x1) // 2
+
+    @property
+    def front_center(self) -> int:
+        return (self.front_x0 + self.front_x1) // 2
+
+    @property
+    def back_face_x0(self) -> int:
+        return self.px(self.spec.wrap_x_in + self.spec.board_extra_w_in / 2)
+
+    @property
+    def back_face_x1(self) -> int:
+        return self.px(
+            self.spec.wrap_x_in + self.spec.board_extra_w_in / 2 + self.spec.trim_w_in
+        )
+
+    @property
+    def front_face_x0(self) -> int:
+        return self.px(
+            self.spec.wrap_x_in + self.spec.trim_w_in
+            + self.spec.board_extra_w_in + self.spec.spine_w_in
+            + self.spec.board_extra_w_in / 2
+        )
+
+    @property
+    def front_face_x1(self) -> int:
+        return self.px(
+            self.spec.wrap_x_in + self.spec.trim_w_in
+            + self.spec.board_extra_w_in + self.spec.spine_w_in
+            + self.spec.board_extra_w_in / 2 + self.spec.trim_w_in
+        )
+
+    @property
+    def trim_y0(self) -> int:
+        return self.px(self.spec.wrap_y_in + self.spec.board_extra_h_in / 2)
+
+    @property
+    def trim_y1(self) -> int:
+        return self.trim_y0 + self.px(self.spec.trim_h_in)
+
+    @property
+    def front_safe_x0(self) -> int:
+        face_safe = self.front_face_x0 + self.px(self.spec.safe_margin_in)
+        hinge_safe = self.front_x0 + self.px(self.spec.hinge_in)
+        return max(face_safe, hinge_safe)
+
+    @property
+    def front_safe_x1(self) -> int:
+        return self.front_face_x1 - self.px(self.spec.safe_margin_in)
+
+    @property
+    def front_safe_width_px(self) -> int:
+        return self.front_safe_x1 - self.front_safe_x0
+
+    @property
+    def back_safe_x0(self) -> int:
+        return self.back_face_x0 + self.px(self.spec.safe_margin_in)
+
+    @property
+    def back_safe_x1(self) -> int:
+        hinge_safe = self.back_x1 - self.px(self.spec.hinge_in)
+        face_safe = self.back_face_x1 - self.px(self.spec.safe_margin_in)
+        return min(hinge_safe, face_safe)
+
+    @property
+    def back_safe_width_px(self) -> int:
+        return self.back_safe_x1 - self.back_safe_x0
+
+    @property
+    def safe_y0(self) -> int:
+        return self.trim_y0 + self.px(self.spec.safe_margin_in)
+
+    @property
+    def safe_y1(self) -> int:
+        return self.trim_y1 - self.px(self.spec.safe_margin_in)
+
+    @property
+    def barcode_rect(self) -> tuple[int, int, int, int]:
+        if self.binding == "hardcover":
+            # KDP hardcover: barcode at least 0.25 in clear of the 0.4 in hinge
+            # and at least 0.76 in above the bottom edge of the book.
+            barcode_right = self.back_x1 - self.px(self.spec.hinge_in + 0.25)
+            barcode_bottom = self.trim_y1 - self.px(0.76)
+        else:
+            # Reserve a 2 x 1.2 in lower-right back-cover zone for KDP's barcode.
+            barcode_right = self.back_face_x1 - self.px(0.125)
+            barcode_bottom = self.trim_y1 - self.px(0.125)
+        return (
+            barcode_right - self.px(self.spec.barcode_w_in),
+            barcode_bottom - self.px(self.spec.barcode_h_in),
+            barcode_right,
+            barcode_bottom,
+        )
+
+    @property
+    def back_text_bottom_limit(self) -> int:
+        barcode_top = self.barcode_rect[1]
+        return min(self.safe_y1, barcode_top - self.px(0.12))
 
 def u(value: float, dpi: int) -> int:
     """Scale a coordinate/size authored in the stable script's 600-DPI units."""
@@ -130,73 +284,17 @@ class Palette:
 
 
 PALETTES: dict[str, Palette] = {
-    "midnight-circuit": Palette(
-        "midnight-circuit", "Midnight Circuit (Current)",
+    "olive-parchment": Palette(
+        "olive-parchment", "Olive & Parchment",
+        (48, 55, 36), (91, 104, 67), (213, 198, 151), (245, 240, 221),
+        (183, 147, 87), (42, 42, 29), (145, 132, 81), (224, 216, 187),
+        (111, 124, 79), (221, 205, 158), (226, 163, 120),
+    ),
+    "midnight": Palette(
+        "midnight", "Midnight",
         (10, 24, 48), (0, 80, 160), (0, 210, 230), (245, 248, 252),
         (200, 160, 50), (15, 35, 65), (180, 140, 40), (200, 220, 240),
         (0, 153, 235), (200, 160, 60), (245, 165, 75),
-    ),
-    "arctic-mint": Palette(
-        "arctic-mint", "Arctic Mint",
-        (5, 53, 65), (22, 91, 112), (83, 224, 202), (241, 249, 248),
-        (223, 187, 102), (17, 39, 49), (204, 164, 83), (202, 229, 232),
-        (57, 174, 173), (229, 197, 125), (255, 173, 99),
-    ),
-    "royal-voltage": Palette(
-        "royal-voltage", "Royal Voltage",
-        (29, 17, 68), (57, 62, 132), (151, 130, 255), (247, 246, 255),
-        (245, 190, 84), (34, 28, 70), (218, 171, 76), (216, 215, 242),
-        (111, 111, 213), (245, 196, 102), (255, 177, 111),
-    ),
-    "emerald-forge": Palette(
-        "emerald-forge", "Emerald Forge",
-        (8, 42, 27), (28, 103, 82), (79, 211, 154), (242, 249, 243),
-        (205, 171, 102), (28, 43, 36), (184, 148, 82), (211, 231, 217),
-        (65, 157, 123), (216, 184, 117), (255, 179, 112),
-    ),
-    "graphite-azure": Palette(
-        "graphite-azure", "Graphite Azure",
-        (29, 36, 50), (54, 78, 116), (91, 181, 255), (246, 248, 251),
-        (202, 170, 105), (34, 42, 56), (184, 148, 83), (211, 225, 239),
-        (79, 139, 196), (220, 190, 132), (255, 177, 104),
-    ),
-    "plum-orchid": Palette(
-        "plum-orchid", "Plum Orchid",
-        (52, 20, 51), (111, 61, 109), (225, 137, 202), (251, 245, 251),
-        (218, 177, 107), (54, 32, 53), (192, 143, 99), (235, 216, 234),
-        (170, 103, 166), (224, 186, 119), (255, 180, 119),
-    ),
-    "atlantic-coral": Palette(
-        "atlantic-coral", "Atlantic Coral",
-        (4, 37, 78), (18, 99, 119), (70, 211, 210), (241, 249, 249),
-        (224, 157, 111), (33, 38, 45), (207, 137, 94), (205, 228, 232),
-        (54, 154, 168), (228, 174, 126), (255, 174, 113),
-    ),
-    "forest-copper": Palette(
-        "forest-copper", "Forest Copper",
-        (39, 48, 15), (67, 98, 72), (190, 218, 133), (246, 248, 237),
-        (205, 151, 91), (34, 47, 34), (180, 125, 70), (222, 231, 207),
-        (120, 159, 102), (217, 170, 112), (247, 178, 111),
-    ),
-    # Controlled visual-study palettes. They do not replace the eight original palettes.
-    "ivory-oxblood": Palette(
-        "ivory-oxblood", "Ivory & Oxblood (Study)",
-        (244, 240, 229), (207, 196, 178), (151, 43, 51), (39, 43, 48),
-        (151, 43, 51), (249, 244, 234), (171, 83, 74), (74, 79, 84),
-        (177, 153, 128), (136, 39, 49), (151, 62, 54),
-    ),
-    "forest-copper-study": Palette(
-        "forest-copper-study", "Forest & Copper (Study)",
-        (24, 43, 37), (59, 98, 78), (197, 153, 96), (243, 241, 230),
-        (197, 153, 96), (27, 43, 36), (177, 132, 81), (208, 218, 207),
-        (89, 130, 106), (220, 185, 132), (228, 177, 111),
-    ),
-    # Five additional palettes deliberately move beyond blue/teal families.
-    "oxblood-ivory": Palette(
-        "oxblood-ivory", "Oxblood & Ivory",
-        (242, 236, 222), (199, 181, 157), (130, 35, 48), (42, 39, 36),
-        (130, 35, 48), (250, 244, 232), (166, 88, 76), (65, 58, 51),
-        (174, 145, 116), (120, 32, 45), (153, 54, 54),
     ),
     "terracotta-ink": Palette(
         "terracotta-ink", "Terracotta & Ink",
@@ -204,31 +302,10 @@ PALETTES: dict[str, Palette] = {
         (218, 159, 102), (54, 31, 26), (201, 132, 86), (238, 210, 181),
         (177, 105, 79), (244, 194, 137), (255, 207, 157),
     ),
-    "aubergine-gold": Palette(
-        "aubergine-gold", "Aubergine & Gold",
-        (48, 25, 43), (100, 60, 82), (221, 174, 191), (248, 239, 240),
-        (190, 143, 91), (45, 25, 37), (183, 125, 116), (230, 204, 213),
-        (135, 83, 108), (231, 192, 151), (242, 180, 156),
-    ),
-    "ochre-ink": Palette(
-        "ochre-ink", "Ochre & Ink",
-        (190, 151, 81), (160, 119, 58), (43, 35, 27), (45, 39, 31),
-        (53, 39, 27), (248, 236, 211), (119, 79, 42), (58, 48, 37),
-        (130, 91, 49), (52, 38, 26), (70, 36, 24),
-    ),
-    "olive-parchment": Palette(
-        "olive-parchment", "Olive & Parchment",
-        (48, 55, 36), (91, 104, 67), (213, 198, 151), (245, 240, 221),
-        (183, 147, 87), (42, 42, 29), (145, 132, 81), (224, 216, 187),
-        (111, 124, 79), (221, 205, 158), (226, 163, 120),
-    ),
 }
-PRODUCTION_PALETTE_SLUGS = (
-    "midnight-circuit", "arctic-mint", "royal-voltage", "emerald-forge",
-    "graphite-azure", "plum-orchid", "atlantic-coral", "forest-copper",
-    "oxblood-ivory", "terracotta-ink", "aubergine-gold", "ochre-ink", "olive-parchment",
-)
-DEFAULT_PALETTE = PALETTES["midnight-circuit"]
+PRODUCTION_PALETTE_SLUGS = ("olive-parchment", "midnight", "terracotta-ink")
+DEFAULT_PALETTE = PALETTES["midnight"]
+
 
 # ---------------------------------------------------------------------------
 # TYPE AND PLACEMENT — stable script values, scaled for proof renders
@@ -361,9 +438,9 @@ def spine_end_center_y(layout: Layout, image: Image.Image, end: str, dpi: int) -
     visible_h = bottom - top
     pad = u(250, dpi)
     if end == "top":
-        return round(layout.bleed + pad + visible_h / 2)
+        return round(layout.safe_y0 + pad + visible_h / 2)
     if end == "bottom":
-        return round(layout.canvas_h - layout.bleed - pad - visible_h / 2)
+        return round(layout.safe_y1 - pad - visible_h / 2)
     raise ValueError("end must be top or bottom")
 
 
@@ -409,14 +486,10 @@ def subtitle_runs(p: Palette) -> tuple[tuple[tuple[str, RGB], ...], ...]:
 # BACKGROUND ART DIRECTIONS — original circuit plus three active alternatives
 # ---------------------------------------------------------------------------
 DESIGNS = {
-    "circuit": "01 — Circuit Architecture (existing stable design)",
-    "encoded-data": "02 — Encoded Information (CODE-inspired)",
-    "precision-material": "03 — Precision-Machined Material",
+    "circuit": "Circuit Architecture",
 }
 DESIGN_SHORT = {
     "circuit": "Circuit Architecture",
-    "encoded-data": "Encoded Information",
-    "precision-material": "Precision-Machined Material",
 }
 
 
@@ -458,180 +531,20 @@ def draw_circuit(draw: ImageDraw.ImageDraw, x0: int, x1: int, height: int,
         draw.ellipse([nx-rad,ny-rad,nx+rad,ny+rad],outline=color,width=u(3,dpi))
 
 
-def blend_rgb(foreground: RGB, background: RGB, alpha: int) -> RGB:
-    """Pre-blend a translucent design colour against the uniform base field."""
-    a = max(0, min(255, alpha)) / 255.0
-    return tuple(round(f * a + b * (1.0 - a)) for f, b in zip(foreground, background))  # type: ignore[return-value]
-
-
-def draw_fitted_text_in_rect(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    font_path: Path,
-    requested_size: int,
-    rect: tuple[int, int, int, int],
-    color: RGB,
-    align: str = "left",
-) -> tuple[int, int, int, int]:
-    """Draw text fully inside rect; return its visible glyph bounds.
-
-    Pillow's draw.text position is not the visible glyph top-left, so this
-    helper compensates for the font bbox and checks the actual visible bounds.
-    It is used for the large binary `01`/`10` marks and the edge data columns.
-    """
-    left, top, right, bottom = rect
-    if right <= left or bottom <= top:
-        raise ValueError("Text containment rectangle must have positive dimensions")
-    size = requested_size
-    font = ImageFont.truetype(str(font_path), size)
-    bbox = draw.textbbox((0, 0), text, font=font)
-    glyph_w, glyph_h = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    available_w, available_h = right - left, bottom - top
-    scale = min(1.0, available_w / max(1, glyph_w), available_h / max(1, glyph_h))
-    if scale < 1.0:
-        size = max(1, int(size * scale))
-        font = ImageFont.truetype(str(font_path), size)
-        bbox = draw.textbbox((0, 0), text, font=font)
-        glyph_w, glyph_h = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    if align == "left":
-        glyph_left = left
-    elif align == "right":
-        glyph_left = right - glyph_w
-    elif align == "center":
-        glyph_left = left + (available_w - glyph_w) // 2
-    else:
-        raise ValueError("align must be left, center, or right")
-    glyph_top = top + (available_h - glyph_h) // 2
-    draw_x = glyph_left - bbox[0]
-    draw_y = glyph_top - bbox[1]
-    draw.text((draw_x, draw_y), text, font=font, fill=color)
-    visible = (glyph_left, glyph_top, glyph_left + glyph_w, glyph_top + glyph_h)
-    if visible[0] < left or visible[1] < top or visible[2] > right or visible[3] > bottom:
-        raise RuntimeError(f"Text '{text}' escaped its safe drawing rectangle: {visible} vs {rect}")
-    return visible
-
-
-def draw_encoded_data(img: Image.Image, p: Palette, layout: Layout, fonts: FontLoader) -> None:
-    """Draw an encoded-data composition with all front-cover digits fully visible.
-
-    The previous oversized `01` was anchored too close to the front trim edge,
-    so Pillow clipped the second digit. Both large binary groups are now placed
-    by measured glyph bounds inside trim-safe rectangles. The supporting data
-    columns are also inset from panel edges, so no token is accidentally cut.
-    """
-    d = ImageDraw.Draw(img)
-    dpi = layout.dpi
-    mono_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
-    if not mono_path.is_file():
-        mono_path = Path(FALLBACKS["Regular"][0])
-    small_size = u(17, dpi)
-    small = ImageFont.truetype(str(mono_path), small_size)
-    data_color = blend_rgb(p.circuit, p.background, 48 if p.background[0] > 100 else 62)
-    front_number = blend_rgb(p.primary, p.background, 58)
-    back_number = blend_rgb(p.primary, p.background, 43)
-    register_color = blend_rgb(p.circuit, p.background, 70)
-
-    # The large binary identifier sits in the lower-right negative space of
-    # the front, away from the title/subtitle stack and author line. The helper
-    # measures the visible glyphs and keeps both 0 and 1 inside the front trim.
-    front_safe = (
-        layout.front_x0 + layout.bleed + u(220, dpi),
-        layout.bleed + u(4550, dpi),
-        layout.front_x1 - layout.bleed - u(220, dpi),
-        layout.canvas_h - layout.bleed - u(1050, dpi),
-    )
-    draw_fitted_text_in_rect(
-        d, "01", mono_path, u(620, dpi), front_safe, front_number, align="right"
-    )
-
-    # A quieter `10` balances the back panel but is fully contained as well.
-    back_safe = (
-        layout.back_x0 + layout.bleed + u(220, dpi),
-        layout.bleed + u(1150, dpi),
-        layout.back_x1 - layout.bleed - u(220, dpi),
-        layout.bleed + u(2050, dpi),
-    )
-    draw_fitted_text_in_rect(
-        d, "10", mono_path, u(620, dpi), back_safe, back_number, align="left"
-    )
-
-    rng = random.Random(20261129)
-    tokens = ("0101 1010", "0011 0110", "0110 1001", "1100 0101", "1010 0011")
-    # Two inset columns per trim panel. The text is no longer drawn into bleed
-    # or allowed to run through the front/back/spine cut boundaries.
-    panel_columns = [
-        (layout.front_x0 + layout.bleed + u(32, dpi), layout.front_x0 + layout.bleed + u(190, dpi)),
-        (layout.front_x1 - layout.bleed - u(190, dpi), layout.front_x1 - layout.bleed - u(32, dpi)),
-        (layout.back_x0 + layout.bleed + u(32, dpi), layout.back_x0 + layout.bleed + u(190, dpi)),
-        (layout.back_x1 - layout.bleed - u(190, dpi), layout.back_x1 - layout.bleed - u(32, dpi)),
-    ]
-    for col_left, col_right in panel_columns:
-        y = layout.bleed + u(360, dpi)
-        while y + u(28, dpi) < layout.canvas_h - layout.bleed - u(210, dpi):
-            token = rng.choice(tokens)
-            draw_fitted_text_in_rect(
-                d, token, mono_path, small_size,
-                (col_left, y, col_right, y + u(30, dpi)), data_color, align="left"
-            )
-            y += u(72, dpi)
-
-    for j in range(8):
-        y = layout.bleed + u(240 + j * 86, dpi)
-        register = f"{j:02X} : 0{j} 1A"
-        draw_fitted_text_in_rect(
-            d, register, mono_path, small_size,
-            (layout.back_x1 - layout.bleed - u(210, dpi), y,
-             layout.back_x1 - layout.bleed - u(24, dpi), y + u(30, dpi)),
-            register_color, align="right"
-        )
-
-
-def draw_precision_material(img: Image.Image, p: Palette, layout: Layout) -> None:
-    """Subtle brushed/machined field with direct pre-blended drawing."""
-    d = ImageDraw.Draw(img)
-    dpi = layout.dpi
-    rng = random.Random(6172026)
-    # Low-contrast horizontal grain; pre-blending avoids a full-size RGBA layer.
-    for y in range(0, layout.canvas_h, u(9,dpi)):
-        alpha = rng.choice([7,9,11,14,18])
-        d.line([(0,y),(layout.canvas_w,y)], fill=blend_rgb(p.circuit,p.background,alpha), width=1)
-    x0 = layout.front_x0+u(135,dpi); x1 = layout.front_x1-u(105,dpi)
-    y0 = layout.bleed+u(850,dpi); y1 = layout.canvas_h-layout.bleed-u(650,dpi)
-    d.rounded_rectangle(
-        [x0,y0,x1,y1], radius=u(34,dpi),
-        outline=blend_rgb(p.primary,p.background,45), width=u(5,dpi)
-    )
-    d.line(
-        [(x0+u(28,dpi),y0+u(20,dpi)),(x1-u(28,dpi),y0+u(20,dpi))],
-        fill=blend_rgb(p.white,p.background,18), width=u(3,dpi)
-    )
-    for i in range(24):
-        x = layout.front_x1-u(40+i*14,dpi)
-        alpha = max(2,18-i//2)
-        d.line(
-            [(x,layout.bleed+u(500,dpi)),(x,layout.canvas_h-layout.bleed-u(500,dpi))],
-            fill=blend_rgb(p.white,p.background,alpha), width=1
-        )
-
-
-def draw_background(img: Image.Image, design: str, p: Palette, layout: Layout, fonts: FontLoader) -> None:
-    d = ImageDraw.Draw(img)
-    if design == "circuit":
-        # Preserve the existing stable script's four narrow circuit bands.
-        draw_circuit(d, layout.front_x0, min(layout.front_x0 + u(750, layout.dpi), layout.front_x1),
-                     layout.canvas_h, 1, p.circuit, layout.dpi)
-        draw_circuit(d, max(layout.front_x1 - u(750, layout.dpi), layout.front_x0), layout.front_x1,
-                     layout.canvas_h, 2, p.circuit, layout.dpi)
-        draw_circuit(d, layout.back_x0, min(layout.back_x0 + u(600, layout.dpi), layout.back_x1),
-                     layout.canvas_h, 3, p.circuit, layout.dpi)
-        draw_circuit(d, max(layout.spine_x0 - u(600, layout.dpi), layout.back_x0), layout.spine_x0,
-                     layout.canvas_h, 4, p.circuit, layout.dpi)
-    elif design == "encoded-data":
-        draw_encoded_data(img, p, layout, fonts)
-    elif design == "precision-material":
-        draw_precision_material(img, p, layout)
-    else:
+def draw_background(img: Image.Image, design: str, p: Palette, layout: Layout) -> None:
+    if design != "circuit":
         raise ValueError(f"Unknown design: {design}")
+    d = ImageDraw.Draw(img)
+    # Keep the established circuit-trace treatment; the same palette is used
+    # consistently over the back, spine, front, and outer wrap background.
+    draw_circuit(d, layout.front_x0, min(layout.front_x0 + u(750, layout.dpi), layout.front_x1),
+                 layout.canvas_h, 1, p.circuit, layout.dpi)
+    draw_circuit(d, max(layout.front_x1 - u(750, layout.dpi), layout.front_x0), layout.front_x1,
+                 layout.canvas_h, 2, p.circuit, layout.dpi)
+    draw_circuit(d, layout.back_x0, min(layout.back_x0 + u(600, layout.dpi), layout.back_x1),
+                 layout.canvas_h, 3, p.circuit, layout.dpi)
+    draw_circuit(d, max(layout.spine_x0 - u(600, layout.dpi), layout.back_x0), layout.spine_x0,
+                 layout.canvas_h, 4, p.circuit, layout.dpi)
 
 
 
@@ -646,35 +559,40 @@ def build_leanpub_images(front: Image.Image, background: RGB) -> tuple[Image.Ima
     return native, padded, upload
 
 
-def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
-    """Render a logo-free full-wrap cover while preserving the stable layout."""
+def draw_cover(
+    fonts: FontLoader,
+    p: Palette,
+    design: str,
+    binding: str = DEFAULT_FORMAT,
+) -> Image.Image:
+    """Render a full-wrap cover for one binding, palette, and active design."""
     dpi = fonts.dpi
-    layout = Layout(dpi)
+    layout = Layout(dpi, binding)
     img = Image.new("RGB", (layout.canvas_w, layout.canvas_h), p.background)
-    draw_background(img, design, p, layout, fonts)
+    draw_background(img, design, p, layout)
     draw = ImageDraw.Draw(img)
 
-    # Spine divider lines remain as in the user's stable script.
+    # Keep the divider treatment aligned to the spine, across the full wrap.
     spine_divider = tuple(max(0, int(c * .72)) for c in p.circuit)
     draw.rectangle([layout.spine_x0, 0, layout.spine_x0 + u(4, dpi), layout.canvas_h], fill=spine_divider)
     draw.rectangle([layout.spine_x1 - u(4, dpi), 0, layout.spine_x1, layout.canvas_h], fill=spine_divider)
 
-    # Spine text: same centreline and trim-safe end margins.
+    # Spine typography stays inside the binding-specific safe vertical range.
     spine_font = fonts.get("Bold", 138)
     edition_img = rotated_text_image(SPINE_LABEL, spine_font, p.badge, dpi)
     author_img = rotated_text_image(AUTHOR, spine_font, p.primary, dpi)
     edition_y = spine_end_center_y(layout, edition_img, "top", dpi)
-    title_y = (layout.bleed + (layout.canvas_h - layout.bleed)) // 2
+    title_y = (layout.safe_y0 + layout.safe_y1) // 2
     author_spine_y = spine_end_center_y(layout, author_img, "bottom", dpi)
     draw_rotated_text(img, SPINE_LABEL, spine_font, p.badge, layout.spine_center, edition_y, dpi)
     draw_rotated_text(img, SPINE_TITLE, spine_font, p.white, layout.spine_center, title_y, dpi)
     draw_rotated_text(img, AUTHOR, spine_font, p.primary, layout.spine_center, author_spine_y, dpi)
 
-    # Front title composition is unchanged. The series badge is centred alone;
-    # the permanent author logo is intentionally absent from every output.
+    # Front-cover hierarchy remains unchanged, but is constrained to the actual
+    # binding-specific safe area (including the hardcover hinge clearance).
     fcx = layout.front_center
-    front_w = layout.front_width_px
-    title_target = int(front_w * .90)
+    front_safe_w = layout.front_safe_width_px
+    title_target = int(front_safe_w * .90)
     badge_font = fonts.get("Bold", 138)
     badge_w, badge_h = text_size(draw, BADGE_LINE, badge_font)
     pill_pad_x = u(78, dpi)
@@ -682,7 +600,7 @@ def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
     pill_w = badge_w + 2 * pill_pad_x
     pill_h = badge_h + 2 * pill_pad_y + u(8, dpi)
     pill_x = fcx - pill_w // 2
-    pill_y = u(150, dpi)
+    pill_y = layout.safe_y0
 
     main_title_font = fit_font(draw, fonts, MAIN_TITLE_LINES[0], title_target, 720, 100)
     for test_line in MAIN_TITLE_LINES[1:]:
@@ -693,10 +611,10 @@ def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
     title_heights = [text_size(draw, line, main_title_font)[1] for line in MAIN_TITLE_LINES]
     title_gap = u(round(720 * .20), dpi)
 
-    descriptor_font = fit_font(draw, fonts, TITLE_DESCRIPTOR, int(front_w * .88), 188, 120)
+    descriptor_font = fit_font(draw, fonts, TITLE_DESCRIPTOR, int(front_safe_w * .88), 188, 120)
     descriptor_size = descriptor_font.size
     descriptor_h = text_size(draw, TITLE_DESCRIPTOR, descriptor_font)[1]
-    subtitle_font = fit_font(draw, fonts, max(SUBTITLE_LINES, key=len), int(front_w * .90), 165, 150, "SemiBold")
+    subtitle_font = fit_font(draw, fonts, max(SUBTITLE_LINES, key=len), int(front_safe_w * .90), 165, 150, "SemiBold")
     subtitle_h = max(text_size(draw, line, subtitle_font)[1] for line in SUBTITLE_LINES)
     subtitle_gap = u(48, dpi)
     subtitle_block_h = 3 * subtitle_h + 2 * subtitle_gap
@@ -709,7 +627,7 @@ def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
     contributor_h = max(label_h, name_h)
     author_font = fonts.get("Bold", 116)
     author_w, author_h = text_size(draw, AUTHOR, author_font)
-    author_y = layout.canvas_h - layout.bleed - u(500, dpi)
+    author_y = layout.safe_y1 - u(425, dpi)
     author_x = fcx - author_w // 2
 
     draw.rounded_rectangle([pill_x, pill_y, pill_x + pill_w, pill_y + pill_h], radius=u(22, dpi), fill=p.badge)
@@ -737,9 +655,10 @@ def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
     draw.text((contributor_x + label_w, contributor_y), CONTRIBUTOR, font=contributor_name_font, fill=p.primary)
     draw.text((author_x, author_y), AUTHOR, font=author_font, fill=p.primary)
 
-    # Back-cover copy: the original central column and wording remain unchanged.
-    content_w = int(layout.back_width_px * .60)
-    content_x0 = layout.back_x0 + (layout.back_width_px - content_w) // 2
+    # Back-cover copy retains its wording and hierarchy. The lower-right
+    # barcode area is reserved and intentionally contains no cover text.
+    content_w = min(int(layout.back_safe_width_px * .75), u(3060, dpi))
+    content_x0 = (layout.back_safe_x0 + layout.back_safe_x1 - content_w) // 2
     content_x1 = content_x0 + content_w
     section_font = fonts.get("Bold", 86)
     body_font = fonts.get("Regular", 68)
@@ -775,33 +694,61 @@ def draw_cover(fonts: FontLoader, p: Palette, design: str) -> Image.Image:
                 lines.append("")
         return lines
 
-    back_y = u(285, dpi)
+    back_y = layout.safe_y0 + u(135, dpi)
     back_y = draw_zone(back_y, "ABOUT THIS BOOK", paragraph_lines(ABOUT_BOOK_PARAGRAPHS))
     back_y = separate_zone(back_y)
     back_y = draw_zone(back_y, "ABOUT THE AUTHOR", paragraph_lines(ABOUT_AUTHOR_PARAGRAPHS))
     back_y = separate_zone(back_y)
     back_y = draw_zone(back_y, "OTHER BOOKS BY THE AUTHOR", paragraph_lines(OTHER_BOOKS))
 
-    if back_y > layout.canvas_h - layout.bleed - u(100, dpi):
-        raise RuntimeError(f"Back-cover text exceeds trim-safe area: {back_y}px")
+    if back_y > layout.back_text_bottom_limit:
+        raise RuntimeError(
+            f"Back-cover text overlaps the reserved barcode/safe area: "
+            f"bottom={back_y}px, limit={layout.back_text_bottom_limit}px ({binding})"
+        )
     if subtitle_bottom > contributor_y:
         raise RuntimeError("Front subtitle overlaps contributor line")
     if contributor_y + contributor_h > author_y - u(300, dpi):
         raise RuntimeError("Contributor line is too close to author line")
-    if pill_y < layout.bleed:
-        raise RuntimeError("Badge enters the top bleed area")
-    print(f"{design} / {p.slug}: {layout.canvas_w}x{layout.canvas_h}px at {dpi} DPI; fonts={main_size}/{descriptor_size}/{subtitle_font.size}; back-bottom={back_y}")
+    if pill_y < layout.safe_y0:
+        raise RuntimeError("Badge enters the front-cover safe margin")
+    if pill_x < layout.front_safe_x0 or pill_x + pill_w > layout.front_safe_x1:
+        raise RuntimeError("Badge exceeds the front-cover safe width")
+    print(
+        f"{binding} / {design} / {p.slug}: {layout.canvas_w}x{layout.canvas_h}px "
+        f"at {dpi} DPI; fonts={main_size}/{descriptor_size}/{subtitle_font.size}; "
+        f"back-bottom={back_y}; barcode-top={layout.barcode_rect[1]}"
+    )
     return img
 
-def validate_geometry(dpi: int) -> None:
-    expected_w=2*TRIM_W_IN+SPINE_W_IN+2*BLEED_IN
-    expected_h=TRIM_H_IN+2*BLEED_IN
-    if not math.isclose(PAGE_W_IN,expected_w,abs_tol=.0005): raise ValueError(f"Width mismatch: {PAGE_W_IN} vs {expected_w}")
-    if not math.isclose(PAGE_H_IN,expected_h,abs_tol=.0005): raise ValueError(f"Height mismatch: {PAGE_H_IN} vs {expected_h}")
-    l=Layout(dpi)
-    if l.back_width_px!=round(TRIM_W_IN*dpi): raise ValueError("Back trim width mismatch")
-    if l.front_width_px!=round(TRIM_W_IN*dpi): raise ValueError("Front trim width mismatch")
-    if l.spine_width_px!=round(SPINE_W_IN*dpi): raise ValueError("Spine width mismatch")
+
+def validate_geometry(dpi: int, binding: str | None = None) -> None:
+    selected = [binding] if binding else list(FORMAT_SLUGS)
+    for slug in selected:
+        if slug not in COVER_FORMATS:
+            raise ValueError(f"Unknown binding format: {slug}")
+        spec = COVER_FORMATS[slug]
+        board_w = spec.trim_w_in + spec.board_extra_w_in
+        board_h = spec.trim_h_in + spec.board_extra_h_in
+        if slug == "paperback":
+            computed_w = 2 * spec.trim_w_in + spec.spine_w_in + 2 * spec.wrap_x_in
+            computed_h = spec.trim_h_in + 2 * spec.wrap_y_in
+        else:
+            computed_w = 2 * board_w + spec.spine_w_in + 2 * spec.wrap_x_in
+            computed_h = board_h + 2 * spec.wrap_y_in
+        if not math.isclose(spec.page_w_in, computed_w, abs_tol=0.001):
+            raise ValueError(f"{slug} width mismatch: supplied {spec.page_w_in} vs computed {computed_w:.6f}")
+        if not math.isclose(spec.page_h_in, computed_h, abs_tol=0.001):
+            raise ValueError(f"{slug} height mismatch: supplied {spec.page_h_in} vs computed {computed_h:.6f}")
+        layout = Layout(dpi, slug)
+        if layout.spine_width_px != round(spec.spine_w_in * dpi):
+            raise ValueError(f"{slug} spine pixel width mismatch")
+        if layout.back_face_x1 - layout.back_face_x0 != round(spec.trim_w_in * dpi):
+            raise ValueError(f"{slug} back trim width mismatch")
+        if layout.front_face_x1 - layout.front_face_x0 != round(spec.trim_w_in * dpi):
+            raise ValueError(f"{slug} front trim width mismatch")
+        if layout.trim_y1 - layout.trim_y0 != round(spec.trim_h_in * dpi):
+            raise ValueError(f"{slug} trim height mismatch")
 
 
 
@@ -849,37 +796,46 @@ def save_preview(img: Image.Image, path: Path) -> None:
 
 
 def create_contact_sheet(files: list[tuple[str, str, Path]], out: Path, cols: int = 2) -> None:
-    """Create a comparison sheet for design/palette candidates."""
+    """Create a comparison sheet for one binding's active palette choices."""
     thumb_w = 650 if cols >= 3 else 960
+    with Image.open(files[0][2]) as sample:
+        aspect = sample.height / sample.width
+    thumb_h = round(thumb_w * aspect)
     pad, label_h, gap = 24, 48, 18
-    thumb_h = round(thumb_w * PAGE_H_IN / PAGE_W_IN)
     rows = math.ceil(len(files) / cols)
-    sheet = Image.new("RGB", (pad*2 + cols*thumb_w + (cols-1)*gap,
-                               pad*2 + rows*(thumb_h+label_h) + (rows-1)*gap), (21,27,37))
+    sheet = Image.new(
+        "RGB",
+        (pad * 2 + cols * thumb_w + (cols - 1) * gap,
+         pad * 2 + rows * (thumb_h + label_h) + (rows - 1) * gap),
+        (21, 27, 37),
+    )
     d = ImageDraw.Draw(sheet)
     title_font = ImageFont.truetype(FALLBACKS["Bold"][0], 18 if cols >= 3 else 25)
     detail_font = ImageFont.truetype(FALLBACKS["Regular"][0], 14 if cols >= 3 else 18)
     for i, (design, palette, path) in enumerate(files):
-        im = Image.open(path).convert("RGB")
+        with Image.open(path) as source:
+            im = source.convert("RGB")
         im.thumbnail((thumb_w, thumb_h), Image.Resampling.LANCZOS)
         x = pad + (i % cols) * (thumb_w + gap)
         y = pad + (i // cols) * (thumb_h + label_h + gap)
-        d.text((x,y), DESIGN_SHORT[design], font=title_font, fill=(244,246,250))
-        d.text((x,y+25), PALETTES[palette].name, font=detail_font, fill=(204,211,222))
-        sheet.paste(im, (x,y+label_h))
+        d.text((x, y), DESIGN_SHORT[design], font=title_font, fill=(244, 246, 250))
+        d.text((x, y + 25), PALETTES[palette].name, font=detail_font, fill=(204, 211, 222))
+        sheet.paste(im, (x, y + label_h))
         im.close()
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out, format="JPEG", quality=94, optimize=True, progressive=True)
     sheet.close()
 
+
 def save_leanpub_exports(
     img: Image.Image, root: Path, design: str, palette: Palette, source_dpi: int = 600
 ) -> tuple[Path, Path, Path]:
-    """Write lossless native/padded 600-PPI masters plus the 1800x2700 upload JPEG."""
-    if source_dpi != 600 or img.width != round(PAGE_W_IN * source_dpi) or img.height != round(PAGE_H_IN * source_dpi):
-        raise ValueError("Leanpub master export requires the exact 600-DPI full-wrap source")
-    layout = Layout(source_dpi)
-    front = img.crop((layout.front_x0, layout.bleed, layout.front_x1, layout.canvas_h-layout.bleed))
+    """Write front-only paperback masters plus the 1800x2700 Leanpub upload JPEG."""
+    layout = Layout(source_dpi, "paperback")
+    expected_size = (layout.canvas_w, layout.canvas_h)
+    if source_dpi != 600 or img.size != expected_size:
+        raise ValueError("Leanpub master export requires the exact 600-DPI paperback full-wrap source")
+    front = img.crop((layout.front_face_x0, layout.trim_y0, layout.front_face_x1, layout.trim_y1))
     native, padded, upload = build_leanpub_images(front, palette.background)
     out = root / "OUTPUT" / "LEANPUB" / design / palette.slug
     out.mkdir(parents=True, exist_ok=True)
@@ -887,127 +843,128 @@ def save_leanpub_exports(
     native_path = out / f"{stem}-front-native-5100x6600-600ppi.png"
     padded_path = out / f"{stem}-front-2x3-master-5100x7650-600ppi.png"
     upload_path = out / f"{stem}-leanpub-upload-1800x2700.jpg"
-    native.save(native_path, format="PNG", dpi=(600,600), optimize=False, compress_level=1)
-    padded.save(padded_path, format="PNG", dpi=(600,600), optimize=False, compress_level=1)
-    upload.save(upload_path, format="JPEG", quality=95, optimize=True, progressive=True, dpi=(300,300))
+    native.save(native_path, format="PNG", dpi=(600, 600), optimize=False, compress_level=1)
+    padded.save(padded_path, format="PNG", dpi=(600, 600), optimize=False, compress_level=1)
+    upload.save(upload_path, format="JPEG", quality=95, optimize=True, progressive=True, dpi=(300, 300))
     native.close(); padded.close(); upload.close(); front.close()
     return native_path, padded_path, upload_path
 
+
 def save_print_export(
-    img: Image.Image, root: Path, design: str, palette: Palette
+    img: Image.Image, root: Path, design: str, palette: Palette, binding: str
 ) -> tuple[Path, Path, Path]:
-    """Write one logo-free 600-DPI full-wrap PNG/PDF and preview under OUTPUT/KDP."""
-    if img.width != round(PAGE_W_IN * 600) or img.height != round(PAGE_H_IN * 600):
-        raise ValueError("Print export requires --dpi 600")
-    out = root / "OUTPUT" / "KDP" / design / palette.slug
+    """Write one 600-DPI KDP full-wrap PNG/PDF and review JPEG."""
+    layout = Layout(600, binding)
+    if img.size != (layout.canvas_w, layout.canvas_h):
+        raise ValueError(f"{binding} print export requires --dpi 600 and its exact page dimensions")
+    out = root / "OUTPUT" / "KDP" / binding / design / palette.slug
     out.mkdir(parents=True, exist_ok=True)
-    stem = f"reliable-ai-agents-{design}-{palette.slug}"
+    stem = f"reliable-ai-agents-{binding}-{design}-{palette.slug}"
     png = out / f"{stem}.png"
     pdf_path = out / f"{stem}.pdf"
     preview_path = out / f"{stem}-preview.jpg"
-    img.save(png, format="PNG", dpi=(600,600), optimize=False, compress_level=1)
+    img.save(png, format="PNG", dpi=(600, 600), optimize=False, compress_level=1)
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas as rl_canvas
-    page_w, page_h = PAGE_W_IN * 72, PAGE_H_IN * 72
-    pdf = rl_canvas.Canvas(str(pdf_path), pagesize=(page_w,page_h), pageCompression=1)
+    page_w = layout.spec.page_w_in * 72
+    page_h = layout.spec.page_h_in * 72
+    pdf = rl_canvas.Canvas(str(pdf_path), pagesize=(page_w, page_h), pageCompression=1)
     pdf.setTitle(BOOK_TITLE)
     pdf.setAuthor(AUTHOR)
-    pdf.setSubject(f"Full-wrap KDP cover; {design}; {palette.name}; 600 DPI raster; no barcode; no logo")
+    pdf.setSubject(
+        f"KDP {binding} full-wrap cover; {design}; {palette.name}; 600 DPI raster; "
+        "barcode area reserved; no barcode artwork; no logo"
+    )
     pdf.drawImage(ImageReader(img), 0, 0, width=page_w, height=page_h, preserveAspectRatio=False, mask="auto")
     pdf.showPage(); pdf.save()
     preview = img.copy()
-    preview.thumbnail((2800,1700), Image.Resampling.LANCZOS)
+    preview.thumbnail((2800, 1800), Image.Resampling.LANCZOS)
     preview.save(preview_path, format="JPEG", quality=94, optimize=True, progressive=True)
     preview.close()
-    save_leanpub_exports(img, root, design, palette, source_dpi=600)
+    if binding == "paperback":
+        save_leanpub_exports(img, root, design, palette, source_dpi=600)
     return png, pdf_path, preview_path
 
+
 def generate_matrix(
-    root: Path, dpi: int, font_dir: Path | None, designs: list[str], palettes: list[str],
-    print_export: bool = False, leanpub_only: bool = False,
+    root: Path,
+    dpi: int,
+    font_dir: Path | None,
+    bindings: list[str],
+    designs: list[str],
+    palettes: list[str],
+    print_export: bool = False,
+    leanpub_only: bool = False,
 ) -> list[Path]:
     fonts = FontLoader(dpi, font_dir)
     outputs: list[Path] = []
-    entries: list[tuple[str,str,Path]] = []
-    for design in designs:
-        for palette_slug in palettes:
-            palette = palette_for_proof(palette_slug)
-            leanpub_dir = root / "OUTPUT" / "LEANPUB" / design / palette_slug
-            leanpub_stem = f"reliable-ai-agents-{design}-{palette_slug}"
-            leanpub_expected = (
-                leanpub_dir / f"{leanpub_stem}-front-native-5100x6600-600ppi.png",
-                leanpub_dir / f"{leanpub_stem}-front-2x3-master-5100x7650-600ppi.png",
-                leanpub_dir / f"{leanpub_stem}-leanpub-upload-1800x2700.jpg",
-            )
-            if leanpub_only and all(path.is_file() and path.stat().st_size > 0 for path in leanpub_expected):
-                print(f"SKIP existing Leanpub exports: {design}/{palette_slug}")
-                continue
-            if print_export:
-                out_dir = root / "OUTPUT" / "KDP" / design / palette_slug
-                expected = (out_dir / f"{leanpub_stem}.png", out_dir / f"{leanpub_stem}.pdf", out_dir / f"{leanpub_stem}-preview.jpg")
-                if all(path.is_file() and path.stat().st_size > 0 for path in expected + leanpub_expected):
-                    print(f"SKIP existing KDP/Leanpub exports: {design}/{palette_slug}")
+    entries_by_binding: dict[str, list[tuple[str, str, Path]]] = {binding: [] for binding in bindings}
+    for binding in bindings:
+        layout = Layout(dpi, binding)
+        for design in designs:
+            for palette_slug in palettes:
+                palette = palette_for_proof(palette_slug)
+                image = draw_cover(fonts, palette, design, binding)
+                if leanpub_only:
+                    native_path, padded_path, upload_path = save_leanpub_exports(
+                        image, root, design, palette, source_dpi=dpi
+                    )
+                    outputs.extend((native_path, padded_path, upload_path))
+                    image.close()
+                    continue
+                if print_export:
+                    png_path, pdf_path, preview_path = save_print_export(
+                        image, root, design, palette, binding
+                    )
+                    outputs.extend((png_path, pdf_path, preview_path))
+                    image.close()
                     continue
 
-            image = draw_cover(fonts, palette, design)
-            if leanpub_only:
-                native_path, padded_path, upload_path = save_leanpub_exports(image, root, design, palette, source_dpi=dpi)
-                outputs.extend((native_path, padded_path, upload_path))
+                folder = root / "previews" / binding / design / palette_slug
+                folder.mkdir(parents=True, exist_ok=True)
+                full = folder / "full-wrap.jpg"
+                save_preview(image, full)
+                front = image.crop((layout.front_face_x0, layout.trim_y0, layout.front_face_x1, layout.trim_y1))
+                front.save(folder / "front.jpg", format="JPEG", quality=94, optimize=True)
+                front.close()
+                back = image.crop((layout.back_face_x0, layout.trim_y0, layout.back_face_x1, layout.trim_y1))
+                back.save(folder / "back.jpg", format="JPEG", quality=94, optimize=True)
+                back.close()
                 image.close()
-                continue
-            if print_export:
-                png_path, pdf_path, preview_path = save_print_export(image, root, design, palette)
-                outputs.extend((png_path, pdf_path, preview_path))
-                image.close()
-                continue
+                outputs.append(full)
+                entries_by_binding[binding].append((design, palette_slug, full))
 
-            folder = root / "previews" / design / palette_slug
-            folder.mkdir(parents=True, exist_ok=True)
-            full = folder / "full-wrap.jpg"
-            save_preview(image, full)
-            layout = Layout(dpi)
-            front = image.crop((layout.front_x0, layout.bleed, layout.front_x1, layout.canvas_h-layout.bleed))
-            front.save(folder / "front.jpg", format="JPEG", quality=94, optimize=True)
-            front.close()
-            back = image.crop((layout.back_x0, layout.bleed, layout.back_x1, layout.canvas_h-layout.bleed))
-            back.save(folder / "back.jpg", format="JPEG", quality=94, optimize=True)
-            back.close(); image.close()
-            outputs.append(full)
-            entries.append((design, palette_slug, full))
-
-    if not print_export and not leanpub_only and entries:
+    if not print_export and not leanpub_only:
         gallery = root / "previews" / "galleries"
-        gallery.mkdir(parents=True, exist_ok=True)
-        create_contact_sheet(entries, gallery / f"all-{len(designs)}-designs-{len(palettes)}-palettes.jpg", cols=4)
-        for design in designs:
-            design_entries = [entry for entry in entries if entry[0] == design]
-            create_contact_sheet(design_entries, gallery / f"{design}-all-palettes.jpg", cols=3)
-        front_entries = []
-        for design in designs:
-            front_entries.append((design, palettes[0], root / "previews" / design / palettes[0] / "full-wrap.jpg"))
-        create_contact_sheet(front_entries, gallery / "designs-first-palette.jpg", cols=max(1,len(front_entries)))
-
+        for binding, entries in entries_by_binding.items():
+            if entries:
+                create_contact_sheet(
+                    entries,
+                    gallery / f"{binding}-circuit-three-palettes.jpg",
+                    cols=3,
+                )
     if fonts.fallback_used:
         print("NOTICE: Poppins TTFs were not supplied; rendered with the first declared system fallback (DejaVu Sans).")
     return outputs
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate logo-free Reliable AI Agents KDP and Leanpub covers.")
+    parser = argparse.ArgumentParser(description="Generate logo-free KDP hardcover and paperback covers.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--dpi", type=int, default=120, help="Preview DPI (120); use 240 for Leanpub and 600 for print exports.")
+    parser.add_argument("--dpi", type=int, default=120, help="Preview DPI; KDP print exports require 600 DPI.")
     parser.add_argument("--font-dir", type=Path, default=None, help="Folder containing the four Poppins TTF files.")
+    parser.add_argument("--binding", choices=FORMAT_SLUGS, default=None, help="Select hardcover or paperback; otherwise both for proof/production.")
     parser.add_argument("--design", choices=tuple(DESIGNS), default=None)
     parser.add_argument("--palette", choices=PRODUCTION_PALETTE_SLUGS, default=None)
-    parser.add_argument("--proof-matrix", action="store_true", help="Generate previews for all selected designs and palettes.")
-    parser.add_argument("--print-export", action="store_true", help="Generate one selected design/palette at 600 DPI.")
-    parser.add_argument("--print-candidates", action="store_true", help="Generate all 39 design/palette KDP full-wrap exports and Leanpub fronts at 600 DPI.")
-    parser.add_argument("--leanpub-candidates", action="store_true", help="Generate front-only Leanpub images; no back, spine or bleed.")
+    parser.add_argument("--proof-matrix", action="store_true", help="Preview both bindings across the three active palettes.")
+    parser.add_argument("--print-export", action="store_true", help="Generate one selected binding/design/palette at 600 DPI.")
+    parser.add_argument("--print-candidates", action="store_true", help="Generate both KDP bindings across the three active palettes at 600 DPI.")
+    parser.add_argument("--leanpub-candidates", action="store_true", help="Generate paperback front-only Leanpub images; no back or spine.")
     args = parser.parse_args()
     try:
-        validate_geometry(args.dpi)
+        validate_geometry(args.dpi, args.binding)
         validate_palette_contrast()
-        if sum(bool(x) for x in (args.print_export,args.print_candidates,args.leanpub_candidates)) > 1:
+        if sum(bool(x) for x in (args.print_export, args.print_candidates, args.leanpub_candidates)) > 1:
             raise ValueError("Choose only one print or Leanpub export mode")
         print_export = args.print_export or args.print_candidates
         if print_export and args.dpi != 600:
@@ -1016,22 +973,36 @@ def main() -> int:
             raise ValueError("Leanpub exports require --dpi >= 180")
         if (args.print_candidates or args.leanpub_candidates) and args.proof_matrix:
             raise ValueError("Candidate export modes cannot be combined with --proof-matrix")
-        if args.print_candidates or args.leanpub_candidates or args.proof_matrix:
-            designs = [args.design] if args.design else list(DESIGNS)
-            palettes = [args.palette] if args.palette else list(PRODUCTION_PALETTE_SLUGS)
-        elif args.print_export:
-            if not args.design or not args.palette:
-                raise ValueError("For --print-export specify one --design and one --palette")
-            designs = [args.design]; palettes = [args.palette]
+        if args.leanpub_candidates and args.binding == "hardcover":
+            raise ValueError("Leanpub front-only output is derived from the paperback format")
+
+        if args.print_export:
+            if not args.binding or not args.design or not args.palette:
+                raise ValueError("For --print-export specify --binding, --design, and --palette")
+            bindings = [args.binding]
+        elif args.leanpub_candidates:
+            bindings = ["paperback"]
+        elif args.proof_matrix or args.print_candidates:
+            bindings = [args.binding] if args.binding else list(FORMAT_SLUGS)
         else:
-            designs = [args.design or "circuit"]
-            palettes = [args.palette or DEFAULT_PALETTE.slug]
-        outputs = generate_matrix(args.root,args.dpi,args.font_dir,designs,palettes,print_export,args.leanpub_candidates)
+            bindings = [args.binding or DEFAULT_FORMAT]
+
+        designs = [args.design] if args.design else list(DESIGNS)
+        palettes = [args.palette] if args.palette else list(PRODUCTION_PALETTE_SLUGS)
+        outputs = generate_matrix(
+            args.root, args.dpi, args.font_dir, bindings, designs, palettes,
+            print_export, args.leanpub_candidates,
+        )
         if args.leanpub_candidates:
-            print(f"Front-only Leanpub files: {len(outputs)} in {args.root/'OUTPUT'/'LEANPUB'}")
-        if print_export:
-            print(f"KDP and Leanpub exports written under {args.root/'OUTPUT'}")
-        print(f"Geometry validated: {PAGE_W_IN:.3f} x {PAGE_H_IN:.3f} in; DPI={args.dpi}; designs={len(designs)}; palettes={len(palettes)}; author-logo=disabled")
+            print(f"Front-only Leanpub files: {len(outputs)} in {args.root / 'OUTPUT' / 'LEANPUB'}")
+        elif print_export:
+            print(f"KDP print files written under {args.root / 'OUTPUT' / 'KDP'}")
+            if "paperback" in bindings:
+                print("Matching paperback Leanpub front files were generated for the selected colorways.")
+        print(
+            f"Geometry validated for {', '.join(bindings)}; DPI={args.dpi}; "
+            f"designs={len(designs)}; palettes={len(palettes)}; author-logo=disabled"
+        )
         return 0
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
